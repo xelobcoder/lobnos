@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import { currencyFormatter, customFetch } from "../../../../components/Auth/customFetch";
 import { useApplicationSettings } from "../../../../components/Auth/useApplicationContext";
+import { canViewDailySalesBreakdown } from "../../../../lib/roleNavigationPolicy";
 import { RiLineChartLine, RiBarChartBoxLine, RiBubbleChartLine, RiErrorWarningLine, RiInbox2Line, RiLoader4Line, RiRefreshLine, RiArrowUpSFill, RiArrowDownSFill } from "@remixicon/react";
 import { randomBytes } from "crypto";
 import { plsEncryption } from "../../../../lib/encryption";
@@ -76,6 +77,7 @@ export default function DailySalesTrend() {
 
     const { branchid, user } = useApplicationSettings().applicationsettings || {};
     const employeeid = user?.employeeid;
+    const canViewSalesBreakdown = canViewDailySalesBreakdown(user?.role);
 
     const getInitialDates = () => {
         const now = new Date();
@@ -542,7 +544,7 @@ export default function DailySalesTrend() {
                                     <th scope="col" className="py-2">Sales Change</th>
                                     <th scope="col" className="py-2">Net Cash Change</th>
                                     <th scope="col" className="py-2" title="it represent % of net cash surplus for that period sales">% </th>
-                                    <th scope="col" className="py-2 d-print-none">Actions</th>
+                                    {canViewSalesBreakdown && <th scope="col" className="py-2 d-print-none">Actions</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -593,16 +595,18 @@ export default function DailySalesTrend() {
                                                 )}
                                             </td>
                                             <td className="py-2 text-muted">{percentageOfTotal}%</td>
-                                            <td className="py-2 d-print-none">
-                                                <button
-                                                    className="btn btn-sm btn-outline-primary"
-                                                    onClick={() => handleBreakdownClick(entry)}
-                                                    title="View detailed breakdown"
-                                                >
-                                                    <RiBarChartBoxLine size={16} className="me-1" />
-                                                    Breakdown
-                                                </button>
-                                            </td>
+                                            {canViewSalesBreakdown && (
+                                                <td className="py-2 d-print-none">
+                                                    <button
+                                                        className="btn btn-sm btn-outline-primary"
+                                                        onClick={() => handleBreakdownClick(entry)}
+                                                        title="View detailed breakdown"
+                                                    >
+                                                        <RiBarChartBoxLine size={16} className="me-1" />
+                                                        Breakdown
+                                                    </button>
+                                                </td>
+                                            )}
                                         </tr>
                                     );
                                 })}

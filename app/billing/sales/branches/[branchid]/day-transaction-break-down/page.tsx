@@ -11,6 +11,7 @@ import {
 import { CEOFinancialCharts } from '../../../../../../components/Billing/CeoSnapShot';
 import { CeoClinicianSalesChart } from '../../../../../../components/Billing/ClinicianSalesChartCeo';
 import { useApplication } from '../../../../../../components/Auth/useApplicationContext';
+import { canViewDailySalesBreakdown } from '../../../../../../lib/roleNavigationPolicy';
 import DateFilterReusable from '../../../../../../components/operations/Laboratory/ResuableFilter/DateFilterReusable';
 import ExecutiveSummary from '../../../../../../components/Billing/Daily-Sales-breakdown/ExecutiveSummary';
 import EmployeeMoneyCollection from '../../../../../../components/Billing/Daily-Sales-breakdown/EmployeeMoneyCollection';
@@ -397,7 +398,9 @@ export default function FinancialSummaryPage(
     const [selectedEnd, setSelectedEnd] = useState(end || '');
     const [selectedSection, setSelectedSection] = useState<SectionKey>('executiveSummary');
     const router = useRouter();
-    const role = useApplication()?.users?.role;
+    const application = useApplication();
+    const user = application?.user;
+    const canViewBreakdown = canViewDailySalesBreakdown(user?.role);
 
     const handleApplyDateRange = () => {
         const params = new URLSearchParams();
@@ -406,7 +409,6 @@ export default function FinancialSummaryPage(
         if (selectedEnd) params.set('end', selectedEnd);
         router.push(`?${params.toString()}`);
     };
-    const user = useApplication()?.user;
     const employeeid = user?.employeeid;
 
     useEffect(() => {
@@ -415,6 +417,8 @@ export default function FinancialSummaryPage(
     }, [from, end]);
 
     useEffect(() => {
+        if (!canViewBreakdown) return;
+
         async function loadData() {
             try {
                 setLoading(true);
@@ -443,7 +447,28 @@ export default function FinancialSummaryPage(
             }
         }
         loadData();
-    }, [date, from, end]);
+    }, [date, from, end, employeeid, canViewBreakdown]);
+
+    if (!user && loading) {
+        return (
+            <main className={styles.container}>
+                <div className={styles.header}>
+                    <h1 className={styles.title}>Loading...</h1>
+                </div>
+            </main>
+        );
+    }
+
+    if (!canViewBreakdown) {
+        return (
+            <main className={styles.container}>
+                <div className={styles.header}>
+                    <h1 className={styles.title}>Access Denied</h1>
+                    <p>You do not have permission to view this financial breakdown.</p>
+                </div>
+            </main>
+        );
+    }
 
     if (loading) {
         return (

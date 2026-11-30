@@ -24,6 +24,9 @@ export function roleWorkspace(role: unknown) {
      if (key === "labscientist") return "scientist";
      return key;
 }
+export function canViewDailySalesBreakdown(role: unknown) {
+     return isSuperAdminRole(role) || ["admin", "accountant", "manager"].includes(normalizeRole(role));
+}
 export function canAccessDepartmentRequisitions(role: unknown, department: string) {
      const key = roleWorkspace(role);
      if (key === "admin" || isSuperAdminRole(role)) return true;

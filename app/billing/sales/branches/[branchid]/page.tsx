@@ -10,6 +10,7 @@ import BilledClientsView from "../../../../../components/Billing/BilledClientsVi
 import { useApplication } from "../../../../../components/Auth/useApplicationContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { roleAllowed } from "../../../../../components/Auth/roles";
+import { canViewDailySalesBreakdown } from "../../../../../lib/roleNavigationPolicy";
 import { handleDatePicker } from "../../../../../components/serverActions/ActionFiltering";
 import { RiSearchLine } from "@remixicon/react";
 import { useApplicationSettings } from "../../../../../components/Auth/useApplicationContext";
@@ -33,9 +34,9 @@ export default function DailySalesViewCustomerRepresentative(
     const router = useRouter();
     const role = user?.role?.toLowerCase();
     const canViewAdvancedSales = roleAllowed(role, ["admin", "accountant"]);
-    const canViewSalesReport = roleAllowed(role, ["admin", "accountant", "manager", "cashier"]);
+    const canViewSalesReport = canViewDailySalesBreakdown(role);
     const canExportSalesReport = roleAllowed(role, ["admin", "accountant", "manager"]);
-    const isDailyRestrictedView = !!role && !canViewAdvancedSales;
+    const isDailyRestrictedView = !!role && !canViewSalesReport;
     const getTodayDateString = () => {
 		const today = new Date();
 		const year = today.getFullYear();
@@ -189,7 +190,7 @@ export default function DailySalesViewCustomerRepresentative(
     return (
 		<div className={inlineStyles.page}>
 			<div className="d-flex justify-content-end gap-2 flex-wrap mt-3">
-                    {!isLoading&&!salesError&&<DailySalesBreakdown transactions={transactions} branchid={branchIdState} from={activeQuery.from} to={activeQuery.to} canReport={canViewSalesReport} canExpenses={canViewAdvancedSales} onSelection={setInlineSelection}/>}
+                    {canViewSalesReport&&!isLoading&&!salesError&&<DailySalesBreakdown transactions={transactions} branchid={branchIdState} from={activeQuery.from} to={activeQuery.to} canReport={canViewSalesReport} canExpenses={canViewAdvancedSales} onSelection={setInlineSelection}/>}
                     {canExportSalesReport&&!branchMissing&&<SalesReportModal key={branchIdState} branchId={branchIdState} from={activeQuery.from} to={activeQuery.to}/>}
                 </div>
 			{isDailyRestrictedView ? (
@@ -213,7 +214,7 @@ export default function DailySalesViewCustomerRepresentative(
 					>
 						<RiSearchLine size={16} className="me-1" /> Search
 					</button>
-					{canViewAdvancedSales && datequery.from && datequery.to && (
+					{canViewSalesReport && datequery.from && datequery.to && (
 						<button
 							className="btn btn-primary btn-sm"
 							onClick={() => window.open(`${branchid}/day-transaction-break-down?date=${datequery.from}&&from=${datequery.from}&&end=${datequery.to}&isOpenSideBarShow=false`)}

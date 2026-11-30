@@ -70,6 +70,10 @@ test('CRM can access Daily Sales Report from billing requests',()=>{
  assert.equal(policy.canAccessRolePage('crm','/billing/sales/branches',settings),true);
  assert.ok(sidebars.roleSidebarQuickLinks('crm',[],settings).some(item=>item.href==='/billing/sales/branches'));
 });
+test('daily sales chart breakdown is restricted to managers, accountants and admins',()=>{
+ for(const role of ['admin','accountant','manager','super_admin'])assert.equal(policy.canViewDailySalesBreakdown(role),true,role);
+ for(const role of ['cashier','crm','scientist','patient'])assert.equal(policy.canViewDailySalesBreakdown(role),false,role);
+});
 test('CRM menu preserves the SMS section and its original links',()=>{
  const links=sidebars.roleSidebarSource('crm',[]);
  const sms=links.filter(item=>item.title==='SMS');
