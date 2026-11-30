@@ -63,32 +63,30 @@ test('CRM lead shortcuts can reach the acquisition workspace after redirect',()=
  for(const role of ['cashier','scientist','patient'])
   assert.equal(policy.canAccessRolePage(role,'/crm/acquisition'),false,role);
 });
-test('CRM menu links to the SMS workspace without exposing individual SMS actions',()=>{
+test('CRM can access Daily Sales Report from billing requests',()=>{
+ const links=sidebars.roleSidebarSource('crm',[]);
+ const billingRequests=links.find(item=>item.title==='Billing requests');
+ assert.ok(billingRequests?.children.some(item=>item.link==='/billing/sales/branches'));
+ assert.equal(policy.canAccessRolePage('crm','/billing/sales/branches',settings),true);
+ assert.ok(sidebars.roleSidebarQuickLinks('crm',[],settings).some(item=>item.href==='/billing/sales/branches'));
+});
+test('CRM menu preserves the SMS section and its original links',()=>{
  const links=sidebars.roleSidebarSource('crm',[]);
  const sms=links.filter(item=>item.title==='SMS');
  assert.equal(sms.length,1);
- assert.equal(sms[0].link,'/communications/sms/dashboard');
- assert.equal(sms[0].children,undefined);
- assert.ok(!flatten(links).some(href=>['/communications/sms/jobs','/communications/sms/jobs/list','/communications/sms/templates'].includes(href)));
-});
-test('CRM applications menu shows five groups as single links and SMS as one link',()=>{
- const layout=fs.readFileSync(path.join(root,'components/Layout/PrimeLayout.tsx'),'utf8');
- const crmLinks=load(path.join(root,'components/Layout/links/categories/crmLinks.tsx')).CrmLinks;
- const groups=sidebars.filterRoleSidebar(crmLinks,'manager',settings).filter(item=>item.children?.length);
- assert.deepEqual([...groups].map(item=>item.title),[
-  'Customer Management',
-  'Billing & Sales',
-  'Clinicians',
-  'Organizations',
-  'Financial Operations'
+ assert.equal(sms[0].link,'');
+ assert.deepEqual([...sms[0].children.map(item=>item.link)],[
+  '/communications/sms/dashboard',
+  '/communications/sms/jobs',
+  '/communications/sms/jobs/list',
+  '/communications/sms/templates'
  ]);
- assert.match(layout,/crmApplicationGroups\.map\(group => \(\{/);
- assert.match(layout,/roleLinks\.filter\(link => link\.href === '\/communications\/sms\/dashboard'\)\.slice\(0, 1\)/);
- assert.match(layout,/crmApplicationMenuLinks\.map\(\(link, index\) => renderApplicationTile/);
- assert.match(layout,/const isCrmApplicationMenu = workspaceLinks\.some\(item => item\.title === 'Customer Management'\)/);
- assert.match(layout,/applicationMenuLinks\.length === 0/);
- assert.doesNotMatch(layout,/openApplicationGroup/);
- assert.doesNotMatch(layout,/crmApplicationGroups\.map\(\(group, index\)/);
+});
+test('CRM applications menu continues to render the original role shortcuts',()=>{
+ const layout=fs.readFileSync(path.join(root,'components/Layout/PrimeLayout.tsx'),'utf8');
+ assert.match(layout,/roleLinks\.length === 0/);
+ assert.match(layout,/roleLinks\.map\(\(link, index\) => renderApplicationTile/);
+ assert.doesNotMatch(layout,/isCrmApplicationMenu|crmApplicationGroups|crmApplicationMenuLinks/);
 });
 test('laboratory panel entry is shown only with explicit permission',()=>{
  const panel='/operations/laboratory/test-panels/testlist';

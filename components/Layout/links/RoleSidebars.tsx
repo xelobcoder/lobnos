@@ -1,4 +1,4 @@
-import { RiUserLine, RiMoneyDollarCircleLine, RiFileListLine, RiTimeLine, RiUserAddLine, RiCustomerService2Line, RiCalendarLine, RiShieldCheckLine, RiExchangeDollarLine, RiMessage2Line } from '@remixicon/react';
+import { RiUserLine, RiMoneyDollarCircleLine, RiFileListLine, RiTimeLine, RiUserAddLine, RiCustomerService2Line, RiCalendarLine, RiShieldCheckLine, RiExchangeDollarLine } from '@remixicon/react';
 import type { Link } from './types';
 import { roleWorkspace, canAccessRolePage, canShowClinicalWorkspaceLink, navigationPath, NavigationSettings } from '../../../lib/roleNavigationPolicy';
 import { roleAllowed, isSuperAdminRole } from '../../Auth/roles';
@@ -27,9 +27,9 @@ export const CrmStaffLinks: Link[] = [
      item('CRM Learning Center', '/crm/guide'), item('Billing Learning Center', '/billing/guide'),
      item('CRM workspace', '/crm/overview', <RiCustomerService2Line />),
      { title: 'Patients & service', link: '', children: [item('Customers', '/crm/customers', <RiUserLine />), item('Patient registration', '/crm/registration', <RiUserAddLine />), item('Walk-in queue', '/operations/queue', <RiTimeLine />), item('Appointments', '/appointments', <RiCalendarLine />), item('Released results', '/crm/validated'), item('Result delivery', '/operations/laboratory/undelivered')] },
-     { title: 'Billing requests', link: '', children: [item('Prepare billing', '/billing/patientid'), item('Entity order review', '/billing/entity-orders'), item('Suspended billing', '/billing/suspended-transactions'), item('Test price list', '/crm/pricelist'), item('View packages', '/billing/packages')] },
+     { title: 'Billing requests', link: '', children: [item('Prepare billing', '/billing/patientid'), item('Entity order review', '/billing/entity-orders'), item('Suspended billing', '/billing/suspended-transactions'), item('Test price list', '/crm/pricelist'), item('View packages', '/billing/packages'), item('Daily Sales Report', '/billing/sales/branches', <RiExchangeDollarLine />)] },
      { title: 'Patient follow-up', link: '', children: [item('Customer leads', '/crm/leads/list'), item('Lead follow-up', '/crm/leads/follow-up'), item('Upcoming birthdays', '/crm/birthdays/upcoming-birthday')] },
-     item('SMS', '/communications/sms/dashboard', <RiMessage2Line />),
+     { title: 'SMS', link: '', children: [item('SMS overview', '/communications/sms/dashboard'), item('Compose SMS', '/communications/sms/jobs'), item('SMS campaigns', '/communications/sms/jobs/list'), item('SMS templates', '/communications/sms/templates')] },
      item('Organizations', '/organization'), item('Referring practitioners', '/clinicians')
 ];
 const CashCollectionLinks: Link[] = [
