@@ -33,6 +33,7 @@ export default function DailySalesViewCustomerRepresentative(
     const router = useRouter();
     const role = user?.role?.toLowerCase();
     const canViewAdvancedSales = roleAllowed(role, ["admin", "accountant"]);
+    const canViewSalesReport = roleAllowed(role, ["admin", "accountant", "manager", "cashier"]);
     const canExportSalesReport = roleAllowed(role, ["admin", "accountant", "manager"]);
     const isDailyRestrictedView = !!role && !canViewAdvancedSales;
     const getTodayDateString = () => {
@@ -188,7 +189,7 @@ export default function DailySalesViewCustomerRepresentative(
     return (
 		<div className={inlineStyles.page}>
 			<div className="d-flex justify-content-end gap-2 flex-wrap mt-3">
-                    {!isLoading&&!salesError&&<DailySalesBreakdown transactions={transactions} branchid={branchIdState} from={activeQuery.from} to={activeQuery.to} canReport={canExportSalesReport} canExpenses={canViewAdvancedSales} onSelection={setInlineSelection}/>}
+                    {!isLoading&&!salesError&&<DailySalesBreakdown transactions={transactions} branchid={branchIdState} from={activeQuery.from} to={activeQuery.to} canReport={canViewSalesReport} canExpenses={canViewAdvancedSales} onSelection={setInlineSelection}/>}
                     {canExportSalesReport&&!branchMissing&&<SalesReportModal key={branchIdState} branchId={branchIdState} from={activeQuery.from} to={activeQuery.to}/>}
                 </div>
 			{isDailyRestrictedView ? (

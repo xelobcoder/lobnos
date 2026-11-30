@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { customFetch, currencyFormatter } from "../../../../components/Auth/customFetch";
 import { useApplication } from "../../../../components/Auth/useApplicationContext";
 import { RiLoader4Line, RiErrorWarningLine, RiInbox2Line, RiUserLine, RiBarChartBoxLine, RiCalendarEventLine, RiRefreshLine, RiPrinterLine, RiLineChartLine, RiBubbleChartLine } from "@remixicon/react";
@@ -33,6 +33,9 @@ interface TopExpenseEmployee {
 }
 
 export default function TopExpenseEmployees() {
+     const application = useApplication();
+     const activeBranchid = Number(application?.branchid) || null;
+     const user = application?.user;
      const [data, setData] = useState<TopExpenseEmployee[]>([]);
      const [loading, setLoading] = useState(false);
      const [error, setError] = useState<string | null>(null);
@@ -46,12 +49,11 @@ export default function TopExpenseEmployees() {
      });
 
      const [branches, setBranches] = useState<any[]>([]);
-     const [branchid, setBranchid] = useState<number | null>(null);
+     const [branchid, setBranchid] = useState<number | null>(activeBranchid);
      const [chartType, setChartType] = useState<"line" | "bar" | "area">("line");
      const [dateFilter, setDateFilter] = useState<string>("This Year");
-     const { user } = useApplication();
 
-     const fetchData = async () => {
+     const fetchData = useCallback(async () => {
           if (!branchid) return;
           setLoading(true);
           setError(null);
@@ -68,7 +70,7 @@ export default function TopExpenseEmployees() {
           } finally {
                setLoading(false);
           }
-     };
+     }, [branchid, endDate, startDate]);
 
      const handleResetFilters = () => {
           const now = new Date();
@@ -88,18 +90,21 @@ export default function TopExpenseEmployees() {
                     const response = await customFetch("branches");
                     if (response && Array.isArray(response.result)) {
                          setBranches(response.result);
-                         if (response.result.length > 0) setBranchid(response.result[0].branchid);
+                         if (response.result.length > 0) {
+                              setBranchid(Number(activeBranchid ?? response.result[0].branchid));
+                         }
                     }
                } catch { }
           }
           fetchBranches();
-     }, []);
+     }, [activeBranchid]);
 
      useEffect(() => {
           if (branchid) {
+               // Keep employee analytics synchronized with the selected filters.
                fetchData();
           }
-     }, [branchid, startDate, endDate]);
+     }, [branchid, endDate, fetchData, startDate]);
 
      const totalAmountSum = data.reduce((sum, entry) => sum + parseFloat(entry.expenses_paid), 0);
      const totalExpenseCount = data.reduce((sum, entry) => sum + entry.expense_count, 0);

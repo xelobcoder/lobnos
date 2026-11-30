@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Card, Row, Col, Badge } from 'react-bootstrap';
+import { Card, Badge } from 'react-bootstrap';
 import Link from 'next/link';
 import {
   RiBarChartLine,
@@ -141,6 +141,14 @@ const expenseAnalyticsSections = [
     badge: 'Compare'
   },
   {
+    title: 'Category & Item Comparison',
+    description: 'Compare paid spend by expense category and individual item across two periods',
+    icon: RiBarChartBoxLine,
+    path: '/analytics/expenses/category-item-comparison',
+    color: 'success',
+    badge: 'Categories & Items'
+  },
+  {
     title: 'Rejected Expenses',
     description: 'Overview of rejected expense claims and amounts',
     icon: RiCloseCircleLine,
@@ -189,50 +197,6 @@ export default function ExpensesAnalytics() {
             </Card>
           </div>
         ))}
-      </div>
-
-      {/* Quick Stats Summary */}
-      <div className="row g-3 mt-4">
-        <div className="col-12">
-          <Card className="border" style={{ borderRadius: '0.75rem' }}>
-            <Card.Body className="p-4">
-              <h5 className="card-title fw-semibold mb-3 d-flex align-items-center">
-                <RiBarChartLine className="me-2" />
-                Quick Overview
-              </h5>
-              <div className="row g-3">
-                <div className="col-md-3">
-                  <div className="text-center p-3 border rounded">
-                    <RiMoneyDollarCircleLine size={32} className="text-primary mb-2" />
-                    <h6 className="fw-bold text-primary">Total Expenses</h6>
-                    <p className="text-muted small mb-0">Comprehensive expense tracking</p>
-                  </div>
-                </div>
-                <div className="col-md-3">
-                  <div className="text-center p-3 border rounded">
-                    <RiArrowUpLine size={32} className="text-success mb-2" />
-                    <h6 className="fw-bold text-success">Growth Analysis</h6>
-                    <p className="text-muted small mb-0">Expense trend monitoring</p>
-                  </div>
-                </div>
-                <div className="col-md-3">
-                  <div className="text-center p-3 border rounded">
-                    <RiShoppingBagLine size={32} className="text-info mb-2" />
-                    <h6 className="fw-bold text-info">Category Insights</h6>
-                    <p className="text-muted small mb-0">Spending pattern analysis</p>
-                  </div>
-                </div>
-                <div className="col-md-3">
-                  <div className="text-center p-3 border rounded">
-                    <RiUserLine size={32} className="text-warning mb-2" />
-                    <h6 className="fw-bold text-warning">Employee Tracking</h6>
-                    <p className="text-muted small mb-0">Individual expense monitoring</p>
-                  </div>
-                </div>
-              </div>
-            </Card.Body>
-          </Card>
-        </div>
       </div>
     </div>
   );

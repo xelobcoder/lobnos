@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { customFetch, currencyFormatter } from "../../../../components/Auth/customFetch";
 import { useApplication } from "../../../../components/Auth/useApplicationContext";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell } from "recharts";
@@ -25,8 +25,8 @@ export default function ExpensePaymentStatus() {
      const [data, setData] = useState<ExpensePaymentStatus[]>([]);
      const [loading, setLoading] = useState(false);
      const [error, setError] = useState<string | null>(null);
-     const [selectedBranchid, setBranchid] = useState<number | null>(null);
-     const branchid = useApplication()?.branchid
+     const branchid = Number(useApplication()?.branchid) || null;
+     const [selectedBranchid, setBranchid] = useState<number | null>(branchid);
      const [startDate, setStartDate] = useState<string>(() => {
           const now = new Date();
           return new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
@@ -45,12 +45,13 @@ export default function ExpensePaymentStatus() {
           { type: "area" as const, label: "Area", icon: RiBubbleChartLine }
      ];
 
-     const fetchData = async () => {
-          if (!branchid) return;
+     const fetchData = useCallback(async () => {
+          const requestedBranchid = selectedBranchid ?? branchid;
+          if (!requestedBranchid) return;
           setLoading(true);
           setError(null);
           try {
-               const endpoint = `expenses/analytics/payment-status?startDate=${startDate}&endDate=${endDate}&&branchid=${selectedBranchid ?? branchid}`;
+               const endpoint = `expenses/analytics/payment-status?startDate=${startDate}&endDate=${endDate}&branchid=${requestedBranchid}`;
                const response = await customFetch(endpoint);
                const responseData = response?.data;
                if (response && Array.isArray(responseData)) {
@@ -63,7 +64,7 @@ export default function ExpensePaymentStatus() {
           } finally {
                setLoading(false);
           }
-     };
+     }, [branchid, endDate, selectedBranchid, startDate]);
 
      useEffect(() => {
           const fetchBranches = async () => {
@@ -73,7 +74,7 @@ export default function ExpensePaymentStatus() {
                          const branchList = response.result;
                          setBranches(branchList);
                          if (branchList.length > 0) {
-                              setBranchid(branchList[0].branchid);
+                              setBranchid(Number(branchid ?? branchList[0].branchid));
                          }
                     }
                } catch (error) {
@@ -81,11 +82,13 @@ export default function ExpensePaymentStatus() {
                }
           };
           fetchBranches();
-     }, []);
+     }, [branchid]);
 
      useEffect(() => {
-          fetchData();
-     }, []);
+          // Keep payment status data synchronized with the selected filters.
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          void fetchData();
+     }, [fetchData]);
 
      const chartData = data.map(item => ({
           ...item,

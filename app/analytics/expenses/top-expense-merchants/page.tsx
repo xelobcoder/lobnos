@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useCallback, useEffect, useState, useMemo } from "react";
 import {
      ResponsiveContainer,
      BarChart,
@@ -54,6 +54,9 @@ interface MerchantPaymentDetail {
 }
 
 export default function TopExpenseMerchants() {
+     const application = useApplication();
+     const activeBranchid = Number(application?.branchid) || null;
+     const user = application?.user;
      const [data, setData] = useState<TopExpenseMerchant[]>([]);
      const [loading, setLoading] = useState(false);
      const [error, setError] = useState<string | null>(null);
@@ -66,9 +69,11 @@ export default function TopExpenseMerchants() {
           return new Date(now.getFullYear(), 11, 31).toISOString().slice(0, 10);
      });
      const [branches, setBranches] = useState<any[]>([]);
-     const [branchid, setBranchid] = useState<number | null>(null);
+     const [branchid, setBranchid] = useState<number | null>(activeBranchid);
      const [chartType, setChartType] = useState<"bar" | "line" | "area">("bar");
      const [dateFilter, setDateFilter] = useState<string>("This Year");
+     const [merchantSearch, setMerchantSearch] = useState("");
+     const [showAll, setShowAll] = useState(false);
      const [showDetailsModal, setShowDetailsModal] = useState(false);
      const [selectedMerchant, setSelectedMerchant] = useState<string>("");
      const [merchantPayments, setMerchantPayments] = useState<MerchantPaymentDetail[]>([]);
@@ -77,14 +82,15 @@ export default function TopExpenseMerchants() {
      const [pageSize, setPageSize] = useState(10);
      const [totalRecords, setTotalRecords] = useState(0);
      const [totalPages, setTotalPages] = useState(0);
-     const { user } = useApplication();
 
-     const fetchData = async () => {
+     const fetchData = useCallback(async () => {
           if (!branchid) return;
           setLoading(true);
           setError(null);
           try {
-               const endpoint = `expenses/analytics/trends/merchant?branchid=${branchid}${startDate ? `&startDate=${startDate}` : ''}${endDate ? `&endDate=${endDate}` : ''}`;
+               const params = new URLSearchParams({ branchid: String(branchid), startDate, endDate });
+               if (merchantSearch.trim()) params.set('search', merchantSearch.trim());
+               const endpoint = `expenses/analytics/trends/merchant?${params}`;
                const response = await customFetch(endpoint);
                if (response && response.status === "success" && Array.isArray(response.data)) {
                     setData(response.data);
@@ -96,7 +102,7 @@ export default function TopExpenseMerchants() {
           } finally {
                setLoading(false);
           }
-     };
+     }, [branchid, endDate, merchantSearch, startDate]);
 
      const handleDateRangeChange = (newStartDate: string, newEndDate: string) => {
           setStartDate(newStartDate);
@@ -109,21 +115,22 @@ export default function TopExpenseMerchants() {
                     const response = await customFetch("branches");
                     if (response && Array.isArray(response.result)) {
                          setBranches(response.result);
-                         if (response.result.length > 0) setBranchid(response.result[0].branchid);
+                         if (response.result.length > 0) {
+                              setBranchid(Number(activeBranchid ?? response.result[0].branchid));
+                         }
                     }
                } catch { }
           }
           fetchBranches();
-     }, []);
+     }, [activeBranchid]);
 
      useEffect(() => {
           if (branchid) {
+               // Keep merchant analytics synchronized with the selected filters.
+               // eslint-disable-next-line react-hooks/set-state-in-effect
                fetchData();
           }
-     }, [branchid, startDate, endDate]);
-
-     const totalAmountSum = data.reduce((sum, entry) => sum + parseFloat(entry.expenses_paid), 0);
-     const totalExpenseCount = data.reduce((sum, entry) => sum + entry.expense_count, 0);
+     }, [branchid, endDate, fetchData, merchantSearch, startDate]);
 
      // Prepare data for the chart
      const chartData = useMemo(() =>
@@ -133,7 +140,13 @@ export default function TopExpenseMerchants() {
                merchant_name: item.merchant_name
           })), [data]);
 
-     const totalChartAmountSum = useMemo(() => chartData.reduce((sum, entry) => sum + entry.total_amount, 0), [chartData]);
+     const filteredChartData = useMemo(() =>
+          chartData.filter(item => item.merchant_name?.toLowerCase().includes(merchantSearch.trim().toLowerCase())),
+     [chartData, merchantSearch]);
+     const displayedChartData = showAll ? filteredChartData : filteredChartData.slice(0, 10);
+     const totalAmountSum = filteredChartData.reduce((sum, entry) => sum + entry.total_amount, 0);
+     const totalExpenseCount = filteredChartData.reduce((sum, entry) => sum + entry.expense_count, 0);
+     const totalChartAmountSum = totalAmountSum;
 
      // Prepare chart data for modal payments
      const modalChartData = useMemo(() => {
@@ -195,7 +208,7 @@ export default function TopExpenseMerchants() {
 
      const renderChart = () => {
           const commonProps = {
-               data: chartData,
+               data: displayedChartData,
                margin: { top: 5, right: 5, left: 20, bottom: 45 },
           };
           const xAxisProps = {
@@ -276,6 +289,8 @@ export default function TopExpenseMerchants() {
           const now = new Date();
           setStartDate(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
           setEndDate(new Date().toISOString().slice(0, 10));
+          setDateFilter('This Month');
+          setMerchantSearch('');
      };
 
      const openDetailsModal = async (merchant: TopExpenseMerchant, page: number = 1) => {
@@ -285,7 +300,14 @@ export default function TopExpenseMerchants() {
           setCurrentPage(page);
           try {
                const merchantParam = encodeURIComponent(merchant.merchant_id);
-               const endpoint = `expenses/analytics/payments-by-merchant/${merchantParam}?count=${pageSize}&page=${page}`;
+               const params = new URLSearchParams({
+                    count: String(pageSize),
+                    page: String(page),
+                    startDate,
+                    endDate
+               });
+               if (branchid) params.set('branchid', String(branchid));
+               const endpoint = `expenses/analytics/payments-by-merchant/${merchantParam}?${params}`;
                const response = await customFetch(endpoint);
                if (response?.status === 'success' && response?.statusCode === 200) {
                     setMerchantPayments(response.data || []);
@@ -359,9 +381,22 @@ export default function TopExpenseMerchants() {
                     <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center">
                          <h2 className="fs-6 fw-semibold text-body-emphasis mb-3 mb-lg-0 d-flex align-items-center">
                               <RiShoppingBagLine size={22} style={{ color: COLOR_ACCENT }} className="me-2 flex-shrink-0" />
-                              Top Expense Merchants
+                              Expense Merchants
                          </h2>
                          <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
+                              <input
+                                   type="search"
+                                   className="form-control form-control-sm"
+                                   value={merchantSearch}
+                                   onChange={event => setMerchantSearch(event.target.value)}
+                                   placeholder="Search merchant"
+                                   aria-label="Search expense merchant"
+                                   style={{ minWidth: '170px' }}
+                              />
+                              <div className="btn-group btn-group-sm" role="group" aria-label="Merchant result limit">
+                                   <button type="button" className={`btn ${showAll ? 'btn-outline-secondary' : 'btn-primary'}`} onClick={() => setShowAll(false)}>Top 10</button>
+                                   <button type="button" className={`btn ${showAll ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setShowAll(true)}>See all</button>
+                              </div>
                               <div className="btn-group btn-group-sm" role="group" aria-label="Chart type">
                                    {viewButtons.map(btn => (
                                         <button
@@ -376,17 +411,14 @@ export default function TopExpenseMerchants() {
                                    ))}
                               </div>
                               <div className="d-flex align-items-center gap-2 mt-2 mt-sm-0">
-                                   <div className="input-group input-group-sm" style={{ flexBasis: '160px', minWidth: '150px' }}>
-                                        <span className="input-group-text bg-transparent border-end-0" style={{ borderColor: COLOR_BORDER, paddingLeft: '0.5rem', paddingRight: '0.3rem' }}>
-                                             <RiCalendarEventLine size={16} className="text-muted" style={{ color: COLOR_TEXT_MUTED }} />
-                                        </span>
-                                        <input id="startDateTEM" type="date" className="form-control shadow-none border-start-0" value={startDate} onChange={e => setStartDate(e.target.value)} aria-label="Start Date" style={{ fontSize: '0.875rem', borderColor: COLOR_BORDER, paddingLeft: '0.3rem' }} />
-                                   </div>
-                                   <div className="input-group input-group-sm" style={{ flexBasis: '160px', minWidth: '150px' }}>
-                                        <span className="input-group-text bg-transparent border-end-0" style={{ borderColor: COLOR_BORDER, paddingLeft: '0.5rem', paddingRight: '0.3rem' }}>
-                                             <RiCalendarEventLine size={16} className="text-muted" style={{ color: COLOR_TEXT_MUTED }} />
-                                        </span>
-                                        <input id="endDateTEM" type="date" className="form-control shadow-none border-start-0" value={endDate} onChange={e => setEndDate(e.target.value)} aria-label="End Date" style={{ fontSize: '0.875rem', borderColor: COLOR_BORDER, paddingLeft: '0.3rem' }} min={startDate} />
+                                   <div style={{ minWidth: '240px' }}>
+                                        <DateFilterReusable
+                                             value={dateFilter}
+                                             onChange={setDateFilter}
+                                             onDateRangeChange={handleDateRangeChange}
+                                             label="Period"
+                                             className="w-100"
+                                        />
                                    </div>
                                    <button onClick={handleResetFilters} className="btn btn-sm btn-outline-secondary d-flex align-items-center" type="button" aria-label="Reset date filters" style={{ fontSize: '0.875rem', padding: '0.25rem 0.5rem' }}>
                                         <RiRefreshLine size={16} className="me-1" /> Reset
@@ -410,12 +442,12 @@ export default function TopExpenseMerchants() {
                               <h5 className="fw-medium mb-1">Error Loading Data</h5>
                               <p className="text-muted px-3" style={{ color: COLOR_TEXT_MUTED }}>{error}</p>
                          </div>
-                    ) : data.length === 0 ? (
+                    ) : filteredChartData.length === 0 ? (
                          <div className="d-flex flex-column justify-content-center align-items-center text-center" style={{ minHeight: '350px' }}>
                               <RiInbox2Line size={48} className="mb-3 text-muted" style={{ color: COLOR_TEXT_MUTED }} />
                               <h5 className="fw-medium mb-1">No Data Available</h5>
                               <p className="text-muted px-3" style={{ color: COLOR_TEXT_MUTED }}>
-                                   No merchant expense data for the selected period.
+                                   No merchant expense data matches the selected period or search.
                               </p>
                          </div>
                     ) : (
@@ -428,7 +460,7 @@ export default function TopExpenseMerchants() {
                               <div>
                                    <div className="d-flex justify-content-between mb-2">
                                         <h4 className="fs-6 fw-medium mb-3">
-                                             Top Expense Merchants Data
+                                             {showAll ? 'All Expense Merchants' : 'Top 10 Expense Merchants'}
                                         </h4>
                                         <button className="btn btn-sm btn-outline-primary" onClick={() => window.print()}>
                                              Print
@@ -449,7 +481,7 @@ export default function TopExpenseMerchants() {
                                                   </tr>
                                              </thead>
                                              <tbody>
-                                                  {data.map((merchant, idx) => (
+                                                  {displayedChartData.map((merchant, idx) => (
                                                        <tr key={`${merchant.merchant_name}-${idx}`}>
                                                             <td className="py-2 text-start fw-medium">{idx + 1}</td>
                                                             <td className="py-2 text-start fw-medium">{merchant.merchant_name}</td>
@@ -478,13 +510,13 @@ export default function TopExpenseMerchants() {
                          </div>
                     )}
                </div>
-               {data.length > 0 && (
+               {filteredChartData.length > 0 && (
                     <div className="card-footer bg-body-tertiary p-3 p-md-4" style={{ borderTop: `1px solid ${COLOR_BORDER}` }}>
                          <div className="row g-3">
                               <div className="col-md-4">
                                    <div className="text-center">
-                                        <div className="fs-4 fw-bold text-primary">{data.length}</div>
-                                        <div className="text-muted small">Top Merchants</div>
+                                        <div className="fs-4 fw-bold text-primary">{filteredChartData.length}</div>
+                                        <div className="text-muted small">{showAll ? 'All Merchants' : 'Matching Merchants'}</div>
                                    </div>
                               </div>
                               <div className="col-md-4">

@@ -185,7 +185,7 @@ export default function YearlyExpenseSummary() {
         setLoadingPayments(true);
         setSelectedDate(date);
         try {
-            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${date}&endDate=${date}`;
+            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${date}&endDate=${date}&branchid=${branchid}`;
             const response = await customFetch(endpoint);
             if (response?.status === 'success' && response?.statusCode === 200) {
                 setPaymentData(response.data || response.result || []);
@@ -213,6 +213,8 @@ export default function YearlyExpenseSummary() {
 
     useEffect(() => {
         if (branchid) {
+            // Keep yearly analytics synchronized with the active branch.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             fetchData();
         }
         // eslint-disable-next-line

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { customFetch, currencyFormatter } from "../../../../components/Auth/customFetch";
 import { useApplication } from "../../../../components/Auth/useApplicationContext";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, AreaChart, Area } from "recharts";
@@ -13,6 +13,9 @@ const COLOR_TEXT_MUTED = 'var(--bs-secondary-color)';
 const COLOR_TOOLTIP_BG = 'var(--bs-body-bg)';
 const COLOR_TOOLTIP_FG = 'var(--bs-body-color)';
 
+const formatExpenseCategory = (category: string) =>
+    (category || "Uncategorized").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+
 interface TopExpenseCategory {
     category_name: string;
     expenses_paid: string;
@@ -21,10 +24,13 @@ interface TopExpenseCategory {
 }
 
 export default function TopExpenseCategories() {
+    const application = useApplication();
+    const activeBranchid = Number(application?.branchid) || null;
+    const user = application?.user;
     const [data, setData] = useState<TopExpenseCategory[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [branchid, setBranchid] = useState<number | null>(null);
+    const [branchid, setBranchid] = useState<number | null>(activeBranchid);
     const [startDate, setStartDate] = useState<string>(() => {
         const now = new Date();
         return new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
@@ -36,32 +42,53 @@ export default function TopExpenseCategories() {
     const [branches, setBranches] = useState<any[]>([]);
     const [chartType, setChartType] = useState<"line" | "bar" | "area">("line");
     const [dateFilter, setDateFilter] = useState<string>("This Year");
-    const { user } = useApplication();
+    const [searchTerm, setSearchTerm] = useState("");
+    const [showAll, setShowAll] = useState(false);
+    const latestRequest = useRef(0);
 
-    const fetchData = async () => {
-        if (!branchid) return;
+    const fetchData = useCallback(async (filters: { branchid: number | null; startDate: string; endDate: string; search: string }) => {
+        if (!filters.branchid) return;
+        const requestId = ++latestRequest.current;
         setLoading(true);
         setError(null);
         try {
-            const endpoint = `expenses/analytics/top-categories?branchid=${branchid}${startDate ? `&startDate=${startDate}` : ''}${endDate ? `&endDate=${endDate}` : ''}`;
+            const params = new URLSearchParams({
+                branchid: String(filters.branchid),
+                startDate: filters.startDate,
+                endDate: filters.endDate,
+            });
+            if (filters.search) params.set("search", filters.search);
+            const endpoint = `expenses/analytics/top-categories?${params}`;
             const response = await customFetch(endpoint);
+            if (requestId !== latestRequest.current) return;
             if (response && response.status === "success" && Array.isArray(response.data)) {
                 setData(response.data);
             } else {
                 setError("Invalid data format received");
             }
         } catch (err: any) {
-            setError(err.message || "Failed to fetch data");
+            if (requestId === latestRequest.current) {
+                setError(err.message || "Failed to fetch data");
+            }
         } finally {
-            setLoading(false);
+            if (requestId === latestRequest.current) setLoading(false);
         }
-    };
+    }, []);
 
     const handleResetFilters = () => {
         const currentYear = new Date().getFullYear();
-        setStartDate(`${currentYear}-01-01`);
-        setEndDate(`${currentYear}-12-31`);
+        const nextStartDate = `${currentYear}-01-01`;
+        const nextEndDate = `${currentYear}-12-31`;
+        const nextBranchId = branches[0]?.branchid ?? null;
+        setStartDate(nextStartDate);
+        setEndDate(nextEndDate);
         setDateFilter("This Year");
+        setBranchid(nextBranchId);
+        setSearchTerm("");
+        setShowAll(false);
+        if (nextBranchId) {
+            void fetchData({ branchid: nextBranchId, startDate: nextStartDate, endDate: nextEndDate, search: "" });
+        }
     };
 
     const handleDateRangeChange = (newStartDate: string, newEndDate: string) => {
@@ -70,38 +97,54 @@ export default function TopExpenseCategories() {
     };
 
     useEffect(() => {
-        async function fetchBranches() {
-            try {
-                const response = await customFetch("branches");
-                if (response && Array.isArray(response.result)) {
-                    setBranches(response.result);
-                    if (response.result.length > 0) setBranchid(response.result[0].branchid);
+        let active = true;
+        customFetch("branches")
+            .then((response) => {
+                if (!active) return;
+                if (!response || !Array.isArray(response.result)) {
+                    setError("Branches could not be loaded");
+                    return;
                 }
-            } catch { }
-        }
-        fetchBranches();
-    }, []);
+                setBranches(response.result);
+                if (response.result.length > 0) {
+                    setBranchid(Number(activeBranchid ?? response.result[0].branchid));
+                }
+            })
+            .catch((err: Error) => {
+                if (active) setError(err.message || "Failed to load branches");
+            });
+        return () => { active = false; };
+    }, [activeBranchid]);
 
+    const initialRequestStarted = useRef(false);
     useEffect(() => {
-        if (branchid) {
-            fetchData();
-        }
-        // eslint-disable-next-line
-    }, [branchid, startDate, endDate]);
+        if (!branchid || initialRequestStarted.current) return;
+        initialRequestStarted.current = true;
+        void fetchData({ branchid, startDate, endDate, search: "" });
+    }, [branchid, endDate, fetchData, startDate]);
+
+    const lastApplicationBranch = useRef(activeBranchid);
+    useEffect(() => {
+        if (!activeBranchid || lastApplicationBranch.current === activeBranchid) return;
+        lastApplicationBranch.current = activeBranchid;
+        setBranchid(activeBranchid);
+        void fetchData({ branchid: activeBranchid, startDate, endDate, search: searchTerm.trim() });
+    }, [activeBranchid, endDate, fetchData, searchTerm, startDate]);
 
     const chartData = data.map(item => ({
         ...item,
         total_amount: parseFloat(item.expenses_paid),
         average_amount: parseFloat(item.avg_amount),
-        category_name: item.category_name
+        category_name: formatExpenseCategory(item.category_name)
     }));
 
+    const displayedChartData = showAll ? chartData : chartData.slice(0, 10);
     const totalAmountSum = chartData.reduce((sum, entry) => sum + entry.total_amount, 0);
     const totalExpenseCount = chartData.reduce((sum, entry) => sum + entry.expense_count, 0);
 
     const renderChart = (): React.ReactElement<any> => {
         const commonProps = {
-            data: chartData,
+            data: displayedChartData,
             margin: { top: 5, right: 5, left: 20, bottom: 45 },
         };
 
@@ -245,12 +288,83 @@ export default function TopExpenseCategories() {
     return (
         <div className="card" style={{ borderRadius: '0.75rem', borderColor: COLOR_BORDER }}>
             <div className="card-header py-3 px-4" style={{ backgroundColor: 'var(--bs-tertiary-bg)', borderColor: COLOR_BORDER }}>
-                <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center">
-                    <h2 className="fs-6 fw-semibold text-body-emphasis mb-3 mb-lg-0 d-flex align-items-center">
+                <div>
+                    <h2 className="fs-6 fw-semibold text-body-emphasis mb-1 d-flex align-items-center">
                         <RiBarChartBoxLine size={22} style={{ color: COLOR_ACCENT }} className="me-2 flex-shrink-0" />
-                        Top Expense Categories
+                        Expense Categories
                     </h2>
-                    <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
+                    <p className="small text-muted mb-0">Review paid expenses by category, branch, and reporting period.</p>
+                </div>
+                <div className="row g-3 align-items-end mt-1">
+                    <div className="col-12 col-md-6 col-xl-3">
+                        <input
+                            id="expense-category-search"
+                            type="search"
+                            className="form-control"
+                            aria-label="Search category"
+                            value={searchTerm}
+                            onChange={event => setSearchTerm(event.target.value)}
+                            placeholder="Search category"
+                            aria-describedby="expense-category-search-help"
+                            maxLength={100}
+                        />
+                        <div id="expense-category-search-help" className="visually-hidden">Search is applied on the server.</div>
+                    </div>
+                    <div className="col-12 col-sm-6 col-xl-2">
+                        <label htmlFor="expense-category-branch" className="form-label small fw-semibold mb-1">Branch</label>
+                        <select
+                            id="expense-category-branch"
+                            className="form-select"
+                            value={branchid ?? ''}
+                            onChange={event => setBranchid(Number(event.target.value))}
+                            disabled={branches.length === 0}
+                        >
+                            {branches.map(branch => (
+                                <option key={branch.branchid} value={branch.branchid}>{branch.name}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="col-12 col-sm-6 col-xl-4">
+                        <label htmlFor="expense-category-period" className="form-label small fw-semibold mb-1">Reporting period</label>
+                        <DateFilterReusable
+                            id="expense-category-period"
+                            value={dateFilter}
+                            onChange={setDateFilter}
+                            onDateRangeChange={handleDateRangeChange}
+                            label="Reporting period"
+                            className="w-100"
+                        />
+                    </div>
+                    <div className="col-12 col-sm-6 col-xl-3">
+                        <div className="d-flex gap-2">
+                            <button
+                                onClick={() => void fetchData({ branchid, startDate, endDate, search: searchTerm.trim() })}
+                                className="btn btn-primary flex-grow-1"
+                                type="button"
+                                disabled={!branchid || loading}
+                            >
+                                {loading ? "Applying..." : "Apply filters"}
+                            </button>
+                            <button
+                                onClick={handleResetFilters}
+                                className="btn btn-outline-secondary d-flex align-items-center justify-content-center"
+                                type="button"
+                                aria-label="Reset filters"
+                            >
+                                <RiRefreshLine size={16} className="me-1" /> Reset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div className="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3 mt-4 pt-3 border-top" style={{ borderColor: COLOR_BORDER }}>
+                    <p className="small text-muted mb-0" aria-live="polite">
+                        {loading ? "Updating results..." : `${chartData.length} ${chartData.length === 1 ? "category" : "categories"} in results`}
+                    </p>
+                    <div className="d-flex flex-wrap align-items-center gap-3">
+                        <div className="btn-group btn-group-sm" role="group" aria-label="Category result limit">
+                            <button type="button" className={`btn ${showAll ? 'btn-outline-secondary' : 'btn-primary'}`} onClick={() => setShowAll(false)}>Top 10</button>
+                            <button type="button" className={`btn ${showAll ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setShowAll(true)}>See all</button>
+                        </div>
                         <div className="btn-group btn-group-sm" role="group" aria-label="Chart type">
                             {viewButtons.map(btn => (
                                 <button
@@ -264,33 +378,6 @@ export default function TopExpenseCategories() {
                                 </button>
                             ))}
                         </div>
-                        <div className="input-group input-group-sm" style={{ flexBasis: '180px', minWidth: '170px' }}>
-                            <span className="input-group-text bg-transparent border-end-0" style={{ borderColor: COLOR_BORDER, paddingLeft: '0.5rem', paddingRight: '0.3rem' }}>
-                                Branch
-                            </span>
-                            <select
-                                className="form-select shadow-none border-start-0"
-                                value={branchid ?? ''}
-                                onChange={e => setBranchid(Number(e.target.value))}
-                                style={{ fontSize: '0.875rem', borderColor: COLOR_BORDER, paddingLeft: '0.3rem' }}
-                            >
-                                {branches.map(branch => (
-                                    <option key={branch.branchid} value={branch.branchid}>{branch.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div style={{ minWidth: '240px' }}>
-                            <DateFilterReusable
-                                value={dateFilter}
-                                onChange={setDateFilter}
-                                onDateRangeChange={handleDateRangeChange}
-                                label="Period"
-                                className="w-100"
-                            />
-                        </div>
-                        <button onClick={handleResetFilters} className="btn btn-sm btn-outline-secondary d-flex align-items-center" type="button" aria-label="Reset date filters" style={{ fontSize: '0.875rem', padding: '0.25rem 0.5rem', height: '38px' }}>
-                            <RiRefreshLine size={16} className="me-1" /> Reset
-                        </button>
                     </div>
                 </div>
             </div>
@@ -311,7 +398,7 @@ export default function TopExpenseCategories() {
                         <RiInbox2Line size={48} className="mb-3 text-muted" style={{ color: COLOR_TEXT_MUTED }} />
                         <h5 className="fw-medium mb-1">No Data Available</h5>
                         <p className="text-muted px-3" style={{ color: COLOR_TEXT_MUTED }}>
-                            No top expense category data for the selected period or branch.
+                            No expense category data matches the selected period, branch, or search.
                         </p>
                     </div>
                 ) : (
@@ -329,7 +416,7 @@ export default function TopExpenseCategories() {
                     </div>
                     <div className="d-flex justify-content-between mb-2">
                         <h4 className="fs-6 fw-medium mb-3">
-                            Top Expense Categories Table
+                            {showAll ? 'All Expense Categories' : 'Top 10 Expense Categories'}
                         </h4>
                         <button className="btn btn-sm btn-outline-primary" onClick={() => window.print()}>
                             Print
@@ -346,7 +433,7 @@ export default function TopExpenseCategories() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {chartData.map((entry, idx) => (
+                                {displayedChartData.map((entry, idx) => (
                                     <tr key={idx}>
                                         <td className="py-2 text-start">{entry.category_name}</td>
                                         <td className="py-2 text-start fw-medium">{currencyFormatter.format(entry.total_amount)}</td>
@@ -357,7 +444,7 @@ export default function TopExpenseCategories() {
                             </tbody>
                             <tfoot>
                                 <tr className="fw-bold border-top">
-                                    <td className="py-2 text-start">Total</td>
+                                    <td className="py-2 text-start">Total across matching categories</td>
                                     <td className="py-2 text-start">{currencyFormatter.format(totalAmountSum)}</td>
                                     <td className="py-2 text-start">{totalExpenseCount}</td>
                                     <td className="py-2 text-start">-</td>

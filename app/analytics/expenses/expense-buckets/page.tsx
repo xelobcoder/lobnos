@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState, ReactElement } from "react";
+import React, { useCallback, useEffect, useState, ReactElement } from "react";
 import { customFetch, currencyFormatter } from "../../../../components/Auth/customFetch";
 import { useApplication } from "../../../../components/Auth/useApplicationContext";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell } from "recharts";
@@ -22,10 +22,11 @@ interface ExpenseBucket {
 }
 
 export default function ExpenseBuckets() {
+     const activeBranchid = Number(useApplication()?.branchid) || null;
      const [data, setData] = useState<ExpenseBucket[]>([]);
      const [loading, setLoading] = useState(false);
      const [error, setError] = useState<string | null>(null);
-     const [selectedBranchid, setSelectedBranchid] = useState<number | null>(null);
+     const [selectedBranchid, setSelectedBranchid] = useState<number | null>(activeBranchid);
      const [startDate, setStartDate] = useState<string>(() => {
           const now = new Date();
           return new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
@@ -36,14 +37,13 @@ export default function ExpenseBuckets() {
      });
      const [branches, setBranches] = useState<any[]>([]);
      const [chartType, setChartType] = useState<'bar' | 'pie'>('bar');
-     const { user, applicationsettings } = useApplication();
 
      const viewButtons = [
           { type: 'bar' as const, label: 'Bar', icon: RiBarChartBoxLine },
           { type: 'pie' as const, label: 'Doughnut', icon: RiPieChartLine }
      ];
 
-     const fetchData = async () => {
+     const fetchData = useCallback(async () => {
           setLoading(true);
           setError(null);
           try {
@@ -60,7 +60,7 @@ export default function ExpenseBuckets() {
           } finally {
                setLoading(false);
           }
-     };
+     }, [endDate, selectedBranchid, startDate]);
 
      useEffect(() => {
           const fetchBranches = async () => {
@@ -69,18 +69,22 @@ export default function ExpenseBuckets() {
                     if (response && Array.isArray(response.result)) {
                          const branchList = response.result;
                          setBranches(branchList);
-
+                         if (branchList.length > 0) {
+                              setSelectedBranchid(Number(activeBranchid ?? branchList[0].branchid));
+                         }
                     }
                } catch (error) {
                     console.error('Error fetching branches:', error);
                }
           };
           fetchBranches();
-     }, []);
+     }, [activeBranchid]);
 
      useEffect(() => {
-          fetchData();
-     }, []);
+          // Keep bucket data synchronized with the selected branch and dates.
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          if (selectedBranchid) void fetchData();
+     }, [fetchData, selectedBranchid]);
 
 
 

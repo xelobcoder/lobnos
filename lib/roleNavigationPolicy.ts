@@ -127,6 +127,7 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
           return (
                [
                     "/crm/overview",
+                    "/crm/acquisition",
                     "/crm/customers",
                     "/crm/registration",
                     "/crm/leads",
@@ -146,10 +147,14 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
      if (key === "cashier")
           return (
                [
+                    "/crm/customers",
+                    "/crm/registration",
+                    "/billing/patientid",
                     "/billing/cash-collection",
                     "/billing/receipts",
                     "/billing/organization-invoices",
                     "/billing/billing-sessions/sales-session",
+                    "/billing/sales/branches",
                ].some((root) => within(p, root)) || p === "/crm/pricelist"
           );
      if (key === "headoflaboratory") return within(p, "/operations/laboratory/requisitions");
@@ -185,6 +190,7 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
                [
                     "/human-resource/payroll",
                     "/accounting",
+                    "/analytics/expenses",
                     "/billing/expenses",
                     "/billing/insurance",
                     "/billing/cash-collection",

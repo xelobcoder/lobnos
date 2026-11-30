@@ -148,7 +148,7 @@ export default function WeeklyExpenseSummary() {
         setLoadingPayments(true);
         setSelectedDate(date);
         try {
-            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${date}&endDate=${date}`;
+            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${date}&endDate=${date}&branchid=${branchid}`;
             const response = await customFetch(endpoint);
             if (response?.status === 'success' && response?.statusCode === 200) {
                 setPaymentData(response.data || response.result || []);
@@ -167,7 +167,7 @@ export default function WeeklyExpenseSummary() {
         setLoadingPayments(true);
         setSelectedDate(`${weekData.expense_year}-W${weekData.expense_week}`);
         try {
-            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${weekData.week_start_date}&endDate=${weekData.week_end_date}`;
+            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${weekData.week_start_date}&endDate=${weekData.week_end_date}&branchid=${branchid}`;
             const response = await customFetch(endpoint);
             if (response?.status === 'success' && response?.statusCode === 200) {
                 setPaymentData(response.data || response.result || []);
@@ -223,6 +223,8 @@ export default function WeeklyExpenseSummary() {
 
     useEffect(() => {
         if (branchid) {
+            // Keep weekly analytics synchronized with the active branch.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             fetchData();
         }
         // eslint-disable-next-line

@@ -59,7 +59,7 @@ export default function DailyExpenseSummary() {
     const fetchBreakdown = async (date: string) => {
         setBreakdownLoading(true);
         try {
-            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${date}&endDate=${date}`;
+            const endpoint = `expenses/analytics/breakdown-admin-level?startDate=${date}&endDate=${date}&branchid=${branchid}`;
             const response = await customFetch(endpoint);
             if (response?.status === 'success' && response?.statusCode === 200) {
                 setBreakdownData(response.data || response.result || []);
@@ -94,6 +94,8 @@ export default function DailyExpenseSummary() {
 
     useEffect(() => {
         if (branchid) {
+            // Keep daily analytics synchronized with the active branch.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             fetchData();
         }
         // eslint-disable-next-line

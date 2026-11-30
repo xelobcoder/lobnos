@@ -128,6 +128,8 @@ export default function RejectedExpensesAnalytics() {
 
     useEffect(() => {
         if (branchid) {
+            // This effect synchronizes analytics with the selected branch and date range.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             fetchData();
         }
         // eslint-disable-next-line
@@ -170,7 +172,7 @@ export default function RejectedExpensesAnalytics() {
     }));
 
     const renderChart = () => (
-        <div style={{ width: '100%', height: 350 }}>
+        <div style={{ width: '100%', height: 300 }}>
             <ResponsiveContainer>
                 {chartType === 'bar' ? (
                     <BarChart data={chartData} margin={{ top: 10, right: 20, left: 20, bottom: 45 }}>
@@ -198,7 +200,7 @@ export default function RejectedExpensesAnalytics() {
                                 if (!active || !payload?.length) return null;
                                 const item = payload[0].payload as RejectedExpenseData & { monthLabel: string };
                                 return (
-                                    <div className="rounded border p-2 shadow-sm" style={{ backgroundColor: 'var(--bs-body-bg)', borderColor: COLOR_BORDER, minWidth: 190 }}>
+                                    <div className="rounded border p-2" style={{ backgroundColor: 'var(--bs-body-bg)', borderColor: COLOR_BORDER, minWidth: 190 }}>
                                         <strong className="d-block mb-1">{item.monthLabel}</strong>
                                         <div>Rejected amount: {currencyFormatter.format(item.rejected_total_amount)}</div>
                                         <div>Rejected count: {item.rejected_count}</div>
@@ -238,8 +240,8 @@ export default function RejectedExpensesAnalytics() {
 
     return (
         <div className="container-fluid px-2 px-md-3 px-xl-4 py-3">
-            <div className="card shadow-sm border-0 mb-4 w-100" style={{ borderRadius: '0.75rem', minHeight: 'calc(100vh - 2rem)' }}>
-                <div className="card-header bg-body-tertiary text-body py-3 px-4 border-bottom">
+            <div className="card border-0 mb-4 w-100" style={{ borderRadius: '0.75rem' }}>
+                <div className="card-header bg-body-tertiary text-body py-2 px-3 border-bottom">
                     <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                         <div className="d-flex align-items-center">
                             <div className="bg-danger-subtle p-2 rounded-3 me-3">
@@ -270,7 +272,7 @@ export default function RejectedExpensesAnalytics() {
                     </div>
                 </div>
 
-                <div className="card-body p-3 p-md-4 p-xl-5">
+                <div className="card-body p-3 p-md-4">
                     {loading ? (
                         <div className="d-flex flex-column justify-content-center align-items-center" style={{ minHeight: '300px' }}>
                             <RiLoader4Line size={48} className="animate-spin mb-3 text-primary" />
@@ -291,48 +293,47 @@ export default function RejectedExpensesAnalytics() {
                         </div>
                     ) : (
                         <>
-                            <div className="row g-4 mb-4">
-                                <div className="col-md-4">
-                                    <div className="card h-100 border-0 bg-light-subtle shadow-sm" style={{ borderRadius: '1rem' }}>
-                                        <div className="card-body p-5">
-                                            <div className="d-flex align-items-center mb-3">
-                                                <div className="bg-primary-subtle p-2 rounded-3 me-3">
-                                                    <RiHashtag size={20} className="text-primary" />
+                            <div className="row g-3 mb-3">
+                                <div className="col-12 col-md-4">
+                                    <div className="card h-100 border-0 bg-light-subtle" style={{ borderRadius: '1rem' }}>
+                                        <div className="card-body p-3">
+                                            <div className="d-flex align-items-center mb-2">
+                                                <div className="bg-primary-subtle p-2 rounded-3 me-2">
+                                                    <RiHashtag size={18} className="text-primary" />
                                                 </div>
                                                 <span className="text-muted fw-medium">Total Count</span>
                                             </div>
-                                            <h2 className="mb-1 fw-bold display-3">{totalCount}</h2>
+                                            <h2 className="mb-1 fw-bold fs-3">{totalCount}</h2>
                                             <p className="text-muted small mb-0">Rejected expense requests</p>
                                         </div>
                                     </div>
                                 </div>
-                                <div className="col-md-4">
-                                    <div className="card h-100 border-0 bg-light-subtle shadow-sm" style={{ borderRadius: '1rem' }}>
-                                        <div className="card-body p-4">
-                                            <div className="d-flex align-items-center mb-3">
-                                                <div className="bg-danger-subtle p-2 rounded-3 me-3">
-                                                    <RiMoneyDollarCircleLine size={20} className="text-danger" />
+                                <div className="col-12 col-md-4">
+                                    <div className="card h-100 border-0 bg-light-subtle" style={{ borderRadius: '1rem' }}>
+                                        <div className="card-body p-3">
+                                            <div className="d-flex align-items-center mb-2">
+                                                <div className="bg-danger-subtle p-2 rounded-3 me-2">
+                                                    <RiMoneyDollarCircleLine size={18} className="text-danger" />
                                                 </div>
                                                 <span className="text-muted fw-medium">Rejected Amount</span>
-                                                <hr />
                                             </div>
-                                            <h2 className="mb-1 fw-bold text-danger display-3">
+                                            <h2 className="mb-1 fw-bold fs-3 text-danger">
                                                 {currencyFormatter.format(totalAmount)}
                                             </h2>
                                             <p className="text-muted small mb-0">Sum of all rejected expenses</p>
                                         </div>
                                     </div>
                                 </div>
-                                <div className="col-md-4">
-                                    <div className="card h-100 border-0 bg-light-subtle shadow-sm" style={{ borderRadius: '1rem' }}>
-                                        <div className="card-body p-4">
-                                            <div className="d-flex align-items-center mb-3">
-                                                <div className="bg-warning-subtle p-2 rounded-3 me-3">
-                                                    <RiMoneyDollarCircleLine size={20} className="text-warning" />
+                                <div className="col-12 col-md-4">
+                                    <div className="card h-100 border-0 bg-light-subtle" style={{ borderRadius: '1rem' }}>
+                                        <div className="card-body p-3">
+                                            <div className="d-flex align-items-center mb-2">
+                                                <div className="bg-warning-subtle p-2 rounded-3 me-2">
+                                                    <RiMoneyDollarCircleLine size={18} className="text-warning" />
                                                 </div>
                                                 <span className="text-muted fw-medium">Avg Rejected Amount</span>
                                             </div>
-                                            <h2 className="mb-1 fw-bold display-3">
+                                            <h2 className="mb-1 fw-bold fs-3">
                                                 {currencyFormatter.format(averageAmount)}
                                             </h2>
                                             <p className="text-muted small mb-0">Average per rejected claim</p>
@@ -340,7 +341,7 @@ export default function RejectedExpensesAnalytics() {
                                     </div>
                                 </div>
                             </div>
-                            <div className="border rounded p-3 p-md-4">
+                            <div className="border rounded p-3">
                                 <div className="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-3">
                                     <h5 className="fw-semibold d-flex align-items-center mb-0">
                                         <RiBarChartBoxLine size={21} className="me-2 text-danger" />
@@ -419,7 +420,7 @@ export default function RejectedExpensesAnalytics() {
                     style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
                 >
                     <div className="modal-dialog modal-fullscreen modal-dialog-scrollable">
-                        <div className="modal-content shadow bg-body text-body">
+                        <div className="modal-content bg-body text-body">
                             <div className="modal-header">
                                 <h5 id="rejected-month-details-title" className="modal-title">
                                     Rejected Expenses: {selectedMonth.monthLabel}

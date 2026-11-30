@@ -37,7 +37,7 @@ import { useDeveloperTenantSwitch } from "../Auth/useDeveloperTenantSwitch";
 import { roleAllowed } from '../Auth/roles';
 import { canAccessFacilityModule } from '../../lib/facilityModuleAccess';
 import {canAccessRolePage,roleWorkspace} from '../../lib/roleNavigationPolicy';
-import {roleWorkspaceSidebar,roleSidebarQuickLinks} from './links/RoleSidebars';
+import {roleWorkspaceSidebar,roleSidebarQuickLinks,filterRoleSidebar} from './links/RoleSidebars';
 
 
 function hidePlatformLinks(links: LinkType[]): LinkType[] {
@@ -130,6 +130,22 @@ const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLink
     const useRoleShortcuts=!['admin','superadmin','manager'].includes(workspaceRole);
     const roleLinks = (useRoleShortcuts ? roleSidebarQuickLinks(user?.role,workspaceLinks,navigationSettings,modulePath||'') : isSuperAdmin ? (canManagePlatform ? SuperAdminRoleLinks : AdminRoleLinks) : (roleViews[workspaceRole] || [])).filter(item =>
         canAccessRolePage(user?.role,item.href||'',navigationSettings) && (isSuperAdmin||canAccessFacilityModule(item.href||'',settings?.moduleConfiguration,{smsActivated:settings?.smsActivated})));
+    const isCrmApplicationMenu = workspaceLinks.some(item => item.title === 'Customer Management')
+        && workspaceLinks.some(item => item.title === 'Billing & Sales');
+    const crmApplicationGroups = isCrmApplicationMenu
+        ? filterRoleSidebar(workspaceLinks, user?.role, navigationSettings, modulePath || '').filter(item => item.children?.length)
+        : [];
+    const crmApplicationMenuLinks = [
+        ...crmApplicationGroups.map(group => ({
+            href: group.link || group.children?.find(child => child.link)?.link || '',
+            label: group.title,
+            icon: group.icon,
+            text: '',
+            description: '',
+        })),
+        ...roleLinks.filter(link => link.href === '/communications/sms/dashboard').slice(0, 1),
+    ].filter(link => link.href);
+    const applicationMenuLinks = isCrmApplicationMenu ? crmApplicationMenuLinks : roleLinks;
     const visibleLinks = useMemo(() => roleWorkspaceSidebar(user?.role,workspaceLinks,navigationSettings,modulePath||''),[workspaceLinks,user?.role,settings,stockAccess,panelViewAccess,panelManageAccess,panelDelegationAccess,modulePath]);
     const canViewNotifications = roleAllowed(user?.role, ['admin', 'manager']);
     const activeNavigationPath = useMemo(() => findActiveNavigationPath(visibleLinks, modulePath || ''), [visibleLinks, modulePath]);
@@ -259,7 +275,9 @@ const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLink
             .join(' ');
     }, [user?.role]);
 
-    const closeApps = useCallback(() => setIsAppsOpen(false), []);
+    const closeApps = useCallback(() => {
+        setIsAppsOpen(false);
+    }, []);
 
     const renderNavItem = (item: LinkType, isChild: boolean = false) => {
         const uniqueKey = item.title.replace(/\s+/g, '-');
@@ -299,6 +317,47 @@ const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLink
 
     const containsCurrentPage = (item: LinkType): boolean =>
         item.link === modulePath || Boolean(item.children?.some(containsCurrentPage));
+
+    const renderApplicationTile = (link: (typeof roleLinks)[number], key: string): React.ReactNode => {
+        const disabled = Boolean((link as { disabled?: boolean }).disabled);
+        const description =
+            (link as { description?: string }).description ||
+            (link as { text?: string }).text ||
+            '';
+        const content = (
+            <>
+                <span className={styles.appsTileIcon}>{link.icon}</span>
+                <span className={styles.appsTileBody}>
+                    <span className={styles.appsTileLabel}>{link.label}</span>
+                    {description ? (
+                        <span className={styles.appsTileDesc}>{description}</span>
+                    ) : null}
+                </span>
+            </>
+        );
+        if (disabled) {
+            return (
+                <div
+                    key={key}
+                    className={`${styles.appsTile} ${styles.appsTileDisabled}`}
+                    aria-disabled="true"
+                    title="Unavailable"
+                >
+                    {content}
+                </div>
+            );
+        }
+        return (
+            <a
+                key={key}
+                href={link.href}
+                className={styles.appsTile}
+                onClick={closeApps}
+            >
+                {content}
+            </a>
+        );
+    };
 
     const renderWorkspaceNavItem = (item: LinkType, key: string, depth = 0): React.ReactNode => {
         const hasChildren = Boolean(item.children?.length);
@@ -665,50 +724,15 @@ const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLink
                         </div>
 
                         <div className={styles.appsModalBody}>
-                            {roleLinks.length === 0 ? (
+                            {applicationMenuLinks.length === 0 ? (
                                 <div className={styles.appsEmpty}>No applications available for this role.</div>
+                            ) : isCrmApplicationMenu ? (
+                                <div className={styles.appsGrid}>
+                                    {crmApplicationMenuLinks.map((link, index) => renderApplicationTile(link, `crm-app-${index}`))}
+                                </div>
                             ) : (
                                 <div className={styles.appsGrid}>
-                                    {roleLinks.map((link, index) => {
-                                        const disabled = Boolean((link as { disabled?: boolean }).disabled);
-                                        const description =
-                                            (link as { description?: string }).description ||
-                                            (link as { text?: string }).text ||
-                                            '';
-                                        const content = (
-                                            <>
-                                                <span className={styles.appsTileIcon}>{link.icon}</span>
-                                                <span className={styles.appsTileBody}>
-                                                    <span className={styles.appsTileLabel}>{link.label}</span>
-                                                    {description ? (
-                                                        <span className={styles.appsTileDesc}>{description}</span>
-                                                    ) : null}
-                                                </span>
-                                            </>
-                                        );
-                                        if (disabled) {
-                                            return (
-                                                <div
-                                                    key={`app-${index}`}
-                                                    className={`${styles.appsTile} ${styles.appsTileDisabled}`}
-                                                    aria-disabled="true"
-                                                    title="Unavailable"
-                                                >
-                                                    {content}
-                                                </div>
-                                            );
-                                        }
-                                        return (
-                                            <a
-                                                key={`app-${index}`}
-                                                href={link.href}
-                                                className={styles.appsTile}
-                                                onClick={() => setIsAppsOpen(false)}
-                                            >
-                                                {content}
-                                            </a>
-                                        );
-                                    })}
+                                    {roleLinks.map((link, index) => renderApplicationTile(link, `app-${index}`))}
                                 </div>
                             )}
                         </div>

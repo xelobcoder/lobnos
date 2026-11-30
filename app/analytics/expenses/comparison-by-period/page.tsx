@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { customFetch, currencyFormatter } from "../../../../components/Auth/customFetch";
 import { useApplication } from "../../../../components/Auth/useApplicationContext";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from "recharts";
@@ -19,7 +19,30 @@ interface PeriodComparison {
     avg_expense_amount: string;
 }
 
+function ComparisonTooltip({ active, payload, label }: any) {
+    if (!active || !payload?.length) return null;
+
+    const data = payload[0].payload;
+
+    return (
+        <div className="rounded-lg border p-2 shadow-sm"
+            style={{ backgroundColor: 'var(--bs-body-bg)', borderColor: COLOR_BORDER, minWidth: '220px', fontSize: '0.8rem' }}>
+            <div className="mb-2">
+                <span className="text-xs uppercase fw-medium" style={{ color: COLOR_TEXT_MUTED }}>Period &amp; Metric</span>
+                <span className="fw-bold d-block" style={{ color: 'var(--bs-body-color)' }}>{label}</span>
+            </div>
+            <div className="mb-1">
+                <span className="text-xs uppercase fw-medium" style={{ color: COLOR_TEXT_MUTED }}>{data.type === 'count' ? 'Quantity' : 'Expenses Paid'}</span>
+                <span className="fw-bold d-block" style={{ color: data.color }}>
+                    {data.type === 'count' ? data.value.toLocaleString() : currencyFormatter.format(data.value)}
+                </span>
+            </div>
+        </div>
+    );
+}
+
 export default function ExpenseComparisonByPeriod() {
+    const activeBranchid = Number(useApplication()?.branchid) || null;
     const [data, setData] = useState<PeriodComparison[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -43,10 +66,10 @@ export default function ExpenseComparisonByPeriod() {
     });
 
     const [branches, setBranches] = useState<any[]>([]);
-    const [branchid, setBranchid] = useState<number | null>(null);
-    useApplication();
+    const [branchid, setBranchid] = useState<number | null>(activeBranchid);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
+        if (!branchid) return;
         setLoading(true);
         setError(null);
         try {
@@ -63,7 +86,7 @@ export default function ExpenseComparisonByPeriod() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [branchid, currentStartDate, currentEndDate, previousStartDate, previousEndDate]);
 
     const handleResetFilters = () => {
         const now = new Date();
@@ -79,16 +102,22 @@ export default function ExpenseComparisonByPeriod() {
                 const response = await customFetch("branches");
                 if (response && Array.isArray(response.result)) {
                     setBranches(response.result);
-                    if (response.result.length > 0) setBranchid(response.result[0].branchid);
+                    if (response.result.length > 0) {
+                        setBranchid(Number(activeBranchid ?? response.result[0].branchid));
+                    }
                 }
-            } catch { }
+            } catch {
+                setError("Unable to load branches");
+            }
         }
         fetchBranches();
-    }, []);
+    }, [activeBranchid]);
 
     useEffect(() => {
-        fetchData();
-    }, []);
+        // Keep chart data synchronized with the selected branch and periods.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (branchid) void fetchData();
+    }, [fetchData, branchid]);
 
     const currentPeriod = data.find(item => item.period === 'current');
     const previousPeriod = data.find(item => item.period === 'previous');
@@ -119,29 +148,6 @@ export default function ExpenseComparisonByPeriod() {
             color: COLOR_PREVIOUS
         }
     ];
-
-    const CustomTooltip = ({ active, payload, label }: any) => {
-        if (active && payload && payload.length) {
-            const data = payload[0].payload;
-
-            return (
-                <div className="rounded-lg border p-2 shadow-sm"
-                    style={{ backgroundColor: 'var(--bs-body-bg)', borderColor: COLOR_BORDER, minWidth: '220px', fontSize: '0.8rem' }}>
-                    <div className="mb-2">
-                        <span className="text-xs uppercase fw-medium" style={{ color: COLOR_TEXT_MUTED }}>Period & Metric</span>
-                        <span className="fw-bold d-block" style={{ color: 'var(--bs-body-color)' }}>{label}</span>
-                    </div>
-                    <div className="mb-1">
-                        <span className="text-xs uppercase fw-medium" style={{ color: COLOR_TEXT_MUTED }}>{data.type === 'count' ? 'Quantity' : 'Expenses Paid'}</span>
-                        <span className="fw-bold d-block" style={{ color: data.color }}>
-                            {data.type === 'count' ? data.value.toLocaleString() : currencyFormatter.format(data.value)}
-                        </span>
-                    </div>
-                </div>
-            );
-        }
-        return null;
-    };
 
     return (
         <div className="card" style={{ borderRadius: '0.75rem', borderColor: COLOR_BORDER }}>
@@ -298,7 +304,7 @@ export default function ExpenseComparisonByPeriod() {
                                 tickLine={false}
                                 width={95}
                             />
-                            <Tooltip content={<CustomTooltip />} cursor={{ fill: 'var(--bs-tertiary-bg)' }} />
+                            <Tooltip content={<ComparisonTooltip />} cursor={{ fill: 'var(--bs-tertiary-bg)' }} />
                             <Legend
                                 verticalAlign="top"
                                 align="right"

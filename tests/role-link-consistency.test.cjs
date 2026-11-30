@@ -53,6 +53,43 @@ for(const role of ['scientist','labscientist','sonographer','phelobotomist','phl
   }
  });
 }
+test('CRM lead shortcuts can reach the acquisition workspace after redirect',()=>{
+ for(const role of ['crm','customer service representative']){
+  assert.equal(policy.canAccessRolePage(role,'/crm/acquisition'),true,role);
+  for(const path of ['/crm/leads/list','/crm/leads/follow-up','/crm/leads/create-customers-lead'])
+   assert.equal(policy.canAccessRolePage(role,path),true,`${role} ${path}`);
+ }
+ assert.equal(policy.canAccessRolePage('marketer','/crm/acquisition'),true);
+ for(const role of ['cashier','scientist','patient'])
+  assert.equal(policy.canAccessRolePage(role,'/crm/acquisition'),false,role);
+});
+test('CRM menu links to the SMS workspace without exposing individual SMS actions',()=>{
+ const links=sidebars.roleSidebarSource('crm',[]);
+ const sms=links.filter(item=>item.title==='SMS');
+ assert.equal(sms.length,1);
+ assert.equal(sms[0].link,'/communications/sms/dashboard');
+ assert.equal(sms[0].children,undefined);
+ assert.ok(!flatten(links).some(href=>['/communications/sms/jobs','/communications/sms/jobs/list','/communications/sms/templates'].includes(href)));
+});
+test('CRM applications menu shows five groups as single links and SMS as one link',()=>{
+ const layout=fs.readFileSync(path.join(root,'components/Layout/PrimeLayout.tsx'),'utf8');
+ const crmLinks=load(path.join(root,'components/Layout/links/categories/crmLinks.tsx')).CrmLinks;
+ const groups=sidebars.filterRoleSidebar(crmLinks,'manager',settings).filter(item=>item.children?.length);
+ assert.deepEqual([...groups].map(item=>item.title),[
+  'Customer Management',
+  'Billing & Sales',
+  'Clinicians',
+  'Organizations',
+  'Financial Operations'
+ ]);
+ assert.match(layout,/crmApplicationGroups\.map\(group => \(\{/);
+ assert.match(layout,/roleLinks\.filter\(link => link\.href === '\/communications\/sms\/dashboard'\)\.slice\(0, 1\)/);
+ assert.match(layout,/crmApplicationMenuLinks\.map\(\(link, index\) => renderApplicationTile/);
+ assert.match(layout,/const isCrmApplicationMenu = workspaceLinks\.some\(item => item\.title === 'Customer Management'\)/);
+ assert.match(layout,/applicationMenuLinks\.length === 0/);
+ assert.doesNotMatch(layout,/openApplicationGroup/);
+ assert.doesNotMatch(layout,/crmApplicationGroups\.map\(\(group, index\)/);
+});
 test('laboratory panel entry is shown only with explicit permission',()=>{
  const panel='/operations/laboratory/test-panels/testlist';
  assert.equal(policy.canAccessRolePage('scientist',panel),false);
@@ -65,6 +102,29 @@ test('laboratory panel entry is shown only with explicit permission',()=>{
  const without=flatten(sidebars.filterRoleSidebar(sidebars.roleSidebarSource('scientist',[]),'scientist',{}));
  assert.ok(!without.includes(panel));
  assert.ok(flatten(sidebars.filterRoleSidebar(sidebars.roleSidebarSource('scientist',[]),'scientist',settings)).includes(panel));
+});
+test('accountant expense navigation has one group with direct expense, payment and analytics links',()=>{
+ const links=sidebars.filterRoleSidebar(sidebars.roleSidebarSource('accountant',[]),'accountant',settings);
+ const groups=links.filter(item=>item.title==='Expenses');
+ assert.equal(groups.length,1);
+ const destinations=groups[0].children||[];
+ assert.ok(destinations.length);
+ assert.ok(destinations.some(item=>item.title==='All Expenses'));
+ assert.ok(destinations.some(item=>item.title==='Invoices & Payments'));
+ assert.ok(destinations.some(item=>item.title==='Expense Analytics'));
+ assert.ok(destinations.every(item=>!item.children?.length),'expense destinations must be direct links, not nested groups');
+});
+test('accountant collections contain only cash collection destinations',()=>{
+ const accountantLinks=sidebars.filterRoleSidebar(sidebars.roleSidebarSource('accountant',[]),'accountant',settings);
+ const collections=accountantLinks.find(item=>item.title==='Collections');
+ assert.ok(collections);
+ assert.deepEqual([...(collections.children||[])].map(item=>item.title),[
+  'Collect cash',
+  'Receipts & reprints',
+  'Cashier sales session',
+  'Daily sales'
+ ]);
+ assert.ok((collections.children||[]).every(item=>item.link && !item.children?.length));
 });
 test('manager can open staff delegation without test-list or editor rights',async()=>{
  sessionUser={role:'manager',employeeid:7,branch:1};
@@ -125,8 +185,8 @@ test('department tools appear only in their matching operations sidebars and sho
   assert.equal(shortcuts.includes('/operations/laboratory/test-panels/testlist'),workspace.startsWith('/operations/laboratory'),`${workspace} panel shortcut`);
  }
  const layout=fs.readFileSync(path.join(root,'components/Layout/PrimeLayout.tsx'),'utf8');
- assert.match(layout,/roleWorkspaceSidebar\(user\?\.role,suppliedLinks,navigationSettings,modulePath/);
- assert.match(layout,/roleSidebarQuickLinks\(user\?\.role,suppliedLinks,navigationSettings,modulePath/);
+ assert.match(layout,/roleWorkspaceSidebar\(user\?\.role,workspaceLinks,navigationSettings,modulePath/);
+ assert.match(layout,/roleSidebarQuickLinks\(user\?\.role,workspaceLinks,navigationSettings,modulePath/);
  assert.match(layout,/RibbonNavigation links=\{visibleLinks\}/);
 });
 test('department supply links use their operation-specific names',()=>{

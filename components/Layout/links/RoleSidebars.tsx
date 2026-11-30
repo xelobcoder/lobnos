@@ -1,4 +1,4 @@
-import { RiUserLine, RiMoneyDollarCircleLine, RiFileListLine, RiTimeLine, RiUserAddLine, RiCustomerService2Line, RiCalendarLine, RiShieldCheckLine } from '@remixicon/react';
+import { RiUserLine, RiMoneyDollarCircleLine, RiFileListLine, RiTimeLine, RiUserAddLine, RiCustomerService2Line, RiCalendarLine, RiShieldCheckLine, RiExchangeDollarLine, RiMessage2Line } from '@remixicon/react';
 import type { Link } from './types';
 import { roleWorkspace, canAccessRolePage, canShowClinicalWorkspaceLink, navigationPath, NavigationSettings } from '../../../lib/roleNavigationPolicy';
 import { roleAllowed, isSuperAdminRole } from '../../Auth/roles';
@@ -29,10 +29,44 @@ export const CrmStaffLinks: Link[] = [
      { title: 'Patients & service', link: '', children: [item('Customers', '/crm/customers', <RiUserLine />), item('Patient registration', '/crm/registration', <RiUserAddLine />), item('Walk-in queue', '/operations/queue', <RiTimeLine />), item('Appointments', '/appointments', <RiCalendarLine />), item('Released results', '/crm/validated'), item('Result delivery', '/operations/laboratory/undelivered')] },
      { title: 'Billing requests', link: '', children: [item('Prepare billing', '/billing/patientid'), item('Entity order review', '/billing/entity-orders'), item('Suspended billing', '/billing/suspended-transactions'), item('Test price list', '/crm/pricelist'), item('View packages', '/billing/packages')] },
      { title: 'Patient follow-up', link: '', children: [item('Customer leads', '/crm/leads/list'), item('Lead follow-up', '/crm/leads/follow-up'), item('Upcoming birthdays', '/crm/birthdays/upcoming-birthday')] },
-     { title: 'SMS', link: '', children: [item('SMS overview', '/communications/sms/dashboard'), item('Compose SMS', '/communications/sms/jobs'), item('SMS campaigns', '/communications/sms/jobs/list'), item('SMS templates', '/communications/sms/templates')] },
+     item('SMS', '/communications/sms/dashboard', <RiMessage2Line />),
      item('Organizations', '/organization'), item('Referring practitioners', '/clinicians')
 ];
-export const CashierLinks: Link[] = [item('Billing Learning Center', '/billing/guide'), item('Cash collection', '/billing/cash-collection', <RiMoneyDollarCircleLine />), item('Receipts & reprints', '/billing/receipts'), item('Cashier sales session', '/billing/billing-sessions/sales-session', <RiTimeLine />), item('Organization invoices', '/billing/organization-invoices'), item('Test price list', '/crm/pricelist'), item('View packages', '/billing/packages')];
+const CashCollectionLinks: Link[] = [
+     item('Collect cash', '/billing/cash-collection', <RiMoneyDollarCircleLine />),
+     item('Receipts & reprints', '/billing/receipts'),
+     item('Cashier sales session', '/billing/billing-sessions/sales-session', <RiTimeLine />),
+     item('Daily sales', '/billing/sales/branches', <RiExchangeDollarLine />)
+];
+export const CashierLinks: Link[] = [
+     item('Billing Learning Center', '/billing/guide'),
+     {
+          title: 'Registration & Billing',
+          link: '',
+          icon: <RiUserLine />,
+          children: [
+               item('Customer list', '/crm/customers', <RiUserLine />),
+               item('Client registration', '/crm/registration', <RiUserAddLine />),
+               item('Client billing', '/billing/patientid', <RiMoneyDollarCircleLine />),
+               item('Test price list', '/crm/pricelist'),
+               item('View packages', '/billing/packages')
+          ]
+     },
+     {
+          title: 'Cash collection',
+          link: '',
+          icon: <RiMoneyDollarCircleLine />,
+          children: CashCollectionLinks
+     },
+     {
+          title: 'Invoices',
+          link: '',
+          icon: <RiFileListLine />,
+          children: [
+               item('Organization invoices', '/billing/organization-invoices')
+          ]
+     }
+];
 export const MarketingStaffLinks: Link[] = [item('CRM Learning Center', '/crm/guide'), item('Referrer acquisition & follow-up', '/crm/acquisition', <RiCustomerService2Line />)];
 export function roleSidebarSource(role: unknown, supplied: Link[]): Link[] {
      switch (roleWorkspace(role)) {
@@ -42,7 +76,7 @@ export function roleSidebarSource(role: unknown, supplied: Link[]): Link[] {
           case 'headoflaboratory': return [item('Operations Learning Center', '/operations/guide'), item('Laboratory requisitions', '/operations/laboratory/requisitions'), item('Manage test panels', '/operations/laboratory/test-panels/testlist')];
           case 'headofimaging': return [item('Operations Learning Center', '/operations/guide'), item('Imaging Operations', '/operations/imaging'), item('Imaging requisitions', '/operations/imaging/ultrasound/requisitions')];
           case 'scientist': return LaboratoryOperationsLinks; case 'phlebotomist': return PhlebotomyLinks; case 'sonographer': return ImagingLinks;
-          case 'storekeeper': return InventoryLinks; case 'accountant': return [...AccountingLinks, item('Inventory Learning Center', '/inventory/guide'), { title: 'Collections', link: '', children: CashierLinks }, { title: 'Expenses', link: '', children: ExpensesLinks }, { title: 'Payroll', link: '', children: PayrollLinks }, { title: 'Commissions', link: '', children: CommissionLinks }];
+          case 'storekeeper': return InventoryLinks; case 'accountant': return [...AccountingLinks, item('Inventory Learning Center', '/inventory/guide'), { title: 'Collections', link: '', children: CashCollectionLinks }, ...ExpensesLinks, { title: 'Payroll', link: '', children: PayrollLinks }, { title: 'Commissions', link: '', children: CommissionLinks }];
           case 'pharmacymanager': case 'pharmacycashier': case 'pharmacystorekeeper': case 'pharmacyaccountant': case 'pharmacydispensaryofficer': case 'pharmacist': return PharmacyLinks;
           default: return supplied;
      }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, ReactElement } from "react";
+import React, { useCallback, useEffect, useState, ReactElement } from "react";
 import { customFetch, currencyFormatter } from "../../../../components/Auth/customFetch";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { RiBarChartBoxLine, RiLoader4Line, RiErrorWarningLine, RiInbox2Line, RiPieChartLine } from "@remixicon/react";
@@ -27,7 +27,7 @@ export default function ExpenseApprovalTimeline() {
      const [data, setData] = useState<ApprovalTimelineData[]>([]);
      const [loading, setLoading] = useState(false);
      const [error, setError] = useState<string | null>(null);
-     const userBranchid = parseInt(useApplication()?.branchid) || null;
+     const userBranchid = Number(useApplication()?.branchid) || null;
      const [selectedBranchid, setSelectedBranchid] = useState<number | null>(userBranchid || null);
      const [startDate, setStartDate] = useState<string>(() => {
           const now = new Date();
@@ -40,7 +40,8 @@ export default function ExpenseApprovalTimeline() {
      const [branches, setBranches] = useState<any[]>([]);
      const [chartType, setChartType] = useState<'bar' | 'pie'>('bar');
 
-     const fetchData = async () => {
+     const fetchData = useCallback(async () => {
+          if (!selectedBranchid) return;
           setLoading(true);
           setError(null);
           try {
@@ -57,7 +58,7 @@ export default function ExpenseApprovalTimeline() {
           } finally {
                setLoading(false);
           }
-     };
+     }, [endDate, selectedBranchid, startDate]);
 
      useEffect(() => {
           const fetchBranches = async () => {
@@ -66,18 +67,22 @@ export default function ExpenseApprovalTimeline() {
                     if (response && response?.result && Array.isArray(response.result)) {
                          const branchList = response.result;
                          setBranches(branchList);
-
+                         if (branchList.length > 0) {
+                              setSelectedBranchid(current => userBranchid ?? current ?? Number(branchList[0].branchid));
+                         }
                     }
                } catch (error) {
                     console.error('Error fetching branches:', error);
                }
           };
           fetchBranches();
-     }, []);
+     }, [userBranchid]);
 
      useEffect(() => {
-          fetchData();
-     }, []);
+          // Keep the timeline synchronized with the selected branch and dates.
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          if (selectedBranchid) void fetchData();
+     }, [fetchData, selectedBranchid]);
 
      const chartData = data.map(item => ({
           ...item,
