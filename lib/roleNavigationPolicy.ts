@@ -4,6 +4,7 @@ export type NavigationSettings = {
      testPanelsManagement?: boolean;
      testPanelsView?: boolean;
      testPanelsDelegation?: boolean;
+     testPanelPriceManagement?: boolean;
      allowScientistToRegisterClient?: number | boolean | null;
 };
 export function roleWorkspace(role: unknown) {
@@ -95,6 +96,9 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
      if (within(p, "/operations/laboratory/test-panels"))
           return ["scientist", "headoflaboratory", "manager"].includes(key)
                && (settings.testPanelsView === true || settings.testPanelsManagement === true || settings.testPanelsDelegation === true);
+     if (within(p, "/settings/applicationsettings/testpanels/pricing-access")) return false;
+     if (within(p, "/settings/applicationsettings/testpanels/pricing"))
+          return settings.testPanelPriceManagement === true;
      if (within(p, "/settings/applicationsettings/testpanels"))
           return key === "manager" && (settings.testPanelsView === true || settings.testPanelsManagement === true || settings.testPanelsDelegation === true);
      if (within(p, "/communications/sms/contact-groups")) return key === "manager";
@@ -107,8 +111,9 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
      // Preserve the existing dedicated management-page permission; this does not allow patient impersonation.
      if (key === "manager" && within(p, "/patient-portal-admin")) return true;
      if (["/accounting/delegations", "/accounting/expense-controls"].some((root) => within(p, root))) return false;
-     if (p === "/account/staff") return key === "pharmacymanager";
+     if (p === "/account/staff") return ["pharmacymanager", "manager"].includes(key);
      if (p === "/account/roles") return !["patient", "clinician", ""].includes(key);
+     if (p === "/settings/applicationsettings") return key === "manager";
      if (within(p, "/commissions")) return ["manager", "accountant"].includes(key);
      if (["/", "/unauthorized", "/authentication/logout"].includes(p)) return true;
      if (within(p, "/human-resource/profile") || within(p, "/compliance/incident-reporting"))

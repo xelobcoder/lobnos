@@ -61,11 +61,12 @@ const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLink
     const [panelViewAccess,setPanelViewAccess]=useState(false);
     const [panelManageAccess,setPanelManageAccess]=useState(false);
     const [panelDelegationAccess,setPanelDelegationAccess]=useState(false);
-    useEffect(()=>{let active=true;setStockAccess([]);setPanelViewAccess(false);setPanelManageAccess(false);setPanelDelegationAccess(false);if(!user?.employeeid)return;
+    const [panelPriceAccess,setPanelPriceAccess]=useState(false);
+    useEffect(()=>{let active=true;setStockAccess([]);setPanelViewAccess(false);setPanelManageAccess(false);setPanelDelegationAccess(false);setPanelPriceAccess(false);if(!user?.employeeid)return;
         customFetch('inventory/department-stock/my-access').then(r=>{if(active&&r?.success)setStockAccess((r.data||[]).filter((a:any)=>a.can_request||a.can_receive||a.can_consume).map((a:any)=>a.department));}).catch(error=>console.error('Unable to load department navigation:',error));
-        if(['admin','superadmin','manager','scientist','headoflaboratory'].includes(roleWorkspace(user.role)))customFetch('testpanel/my-access').then(r=>{if(active&&r?.success){setPanelViewAccess(r.can_view===true);setPanelManageAccess(r.can_manage===true);setPanelDelegationAccess(r.can_delegate===true);}}).catch(error=>console.error('Unable to load test-panel navigation:',error));
+        customFetch('testpanel/my-access').then(r=>{if(active&&r?.success){setPanelViewAccess(r.can_view===true);setPanelManageAccess(r.can_manage===true);setPanelDelegationAccess(r.can_delegate===true);setPanelPriceAccess(r.can_manage_pricing===true);}}).catch(error=>console.error('Unable to load test-panel navigation:',error));
         return()=>{active=false;};},[user?.employeeid,user?.role,user?.branch,branchid,tenantId]);
-    const navigationSettings={...settings,departmentStock:stockAccess,testPanelsView:panelViewAccess,testPanelsManagement:panelManageAccess,testPanelsDelegation:panelDelegationAccess};
+    const navigationSettings={...settings,departmentStock:stockAccess,testPanelsView:panelViewAccess,testPanelsManagement:panelManageAccess,testPanelsDelegation:panelDelegationAccess,testPanelPriceManagement:panelPriceAccess};
     const { theme, toggleTheme } = useTheme();
     const router = useRouter();
     const modulePath = usePathname();

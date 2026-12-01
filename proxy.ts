@@ -152,8 +152,9 @@ async function routeRequest(request: NextRequest) {
                     const access=await response.json();
                     const panelListRoots=['/operations/laboratory/test-panels','/settings/applicationsettings/testpanels'];
                     const isPanelEditor=panelListRoots.some(root=>currentPath.startsWith(root+'/testlist/'));
-                    const rolePageSettings={...settings,testPanelsView:access?.can_view===true,testPanelsManagement:access?.can_manage===true,testPanelsDelegation:access?.can_delegate===true};
-                    if(response.ok&&access?.success&&(access.can_view===true||access.can_delegate===true)&&(!isPanelEditor||access.can_manage===true)&&Number(access.employeeid)===Number(user.employeeid)&&Number(access.tenantId)===tenantId&&(access.branchid==null||Number(access.branchid)>0)&&(user.branch==null||Number(access.branchid)===Number(user.branch))&&canAccessRolePage(role,currentPath,rolePageSettings))return NextResponse.next();
+                    const isPricingEditor=currentPath==='/settings/applicationsettings/testpanels/pricing'||currentPath.startsWith('/settings/applicationsettings/testpanels/pricing/');
+                    const rolePageSettings={...settings,testPanelsView:access?.can_view===true,testPanelsManagement:access?.can_manage===true,testPanelsDelegation:access?.can_delegate===true,testPanelPriceManagement:access?.can_manage_pricing===true};
+                    if(response.ok&&access?.success&&(access.can_view===true||access.can_delegate===true||access.can_manage_pricing===true)&&(!isPanelEditor||access.can_manage===true)&&(!isPricingEditor||access.can_manage_pricing===true)&&Number(access.employeeid)===Number(user.employeeid)&&Number(access.tenantId)===tenantId&&(access.branchid==null||Number(access.branchid)>0)&&(user.branch==null||Number(access.branchid)===Number(user.branch))&&canAccessRolePage(role,currentPath,rolePageSettings))return NextResponse.next();
                 }catch(error){console.error('Unable to verify test-panel access:',error);}
                 return NextResponse.redirect(new URL('/unauthorized',origin));
             }

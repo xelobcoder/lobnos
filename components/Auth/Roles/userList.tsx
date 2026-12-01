@@ -15,8 +15,8 @@ import {
 } from '@remixicon/react';
 
 
-interface StaffUser {employeeid: number; username: string; login_username?: string; activation: number; email?: string; role: string; branchname?: string}
-export default function UserList({ users, handleDelete, activateUser, updateRefresh, filters, setCurrentUsers }: {users: StaffUser[]; handleDelete: (id: number) => void; activateUser: (id: number, activation: number, setUsers: React.Dispatch<React.SetStateAction<StaffUser[]>>) => void; updateRefresh?: () => void; filters: object; setCurrentUsers: React.Dispatch<React.SetStateAction<StaffUser[]>>}) {
+interface StaffUser {employeeid: number; username: string; login_username?: string; activation: number; email?: string; mobile?: string; role: string; branchname?: string}
+export default function UserList({ users, handleDelete, activateUser, updateRefresh, filters, setCurrentUsers }: {users: StaffUser[]; handleDelete: (id: number) => void; activateUser: (id: number, activation: number, setUsers: React.Dispatch<React.SetStateAction<StaffUser[]>>) => Promise<boolean | void>; updateRefresh?: () => void; filters: object; setCurrentUsers: React.Dispatch<React.SetStateAction<StaffUser[]>>}) {
 	const navigateTo = useRouter();
 
 	const columns = [
@@ -60,6 +60,7 @@ export default function UserList({ users, handleDelete, activateUser, updateRefr
 			}
 		},
 		{ Header: "Email", accessor: "email" },
+		{ Header: "Contact", accessor: "mobile" },
 		{ Header: "Role", accessor: "role" },
 		{ Header: 'Assigned Branch', accessor: 'branchname' },
 		{
@@ -85,9 +86,9 @@ export default function UserList({ users, handleDelete, activateUser, updateRefr
 									Delete
 								</div>
 							</Dropdown.Item>
-							<Dropdown.Item className='pls-color border-bottom-1' onClick={() => {
-								activateUser(employeeid, activation, setCurrentUsers)
-								window.location.reload()
+							<Dropdown.Item className='pls-color border-bottom-1' onClick={async () => {
+								const activated = await activateUser(employeeid, activation, setCurrentUsers)
+								if (activated) await updateRefresh?.()
 							}}>
 								<div className="d-flex align-items-center gap-2">
 									<RiToggleLine className="fs-5" />
@@ -124,6 +125,7 @@ export default function UserList({ users, handleDelete, activateUser, updateRefr
 			<PrimeTable column={columns} data={users}
 				serverSideFiltering={true}
 				urlparams={filters}
+				initialPageSize={10}
 				filtering={false} handleSeverSideProcessing={buildLoginQueryServerSide} />
 		</div>
 	);

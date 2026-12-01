@@ -50,6 +50,7 @@ export const ApplicationSettingsLinks: Link[] =
             icon: <RiUserSettingsLine />,
             children: [
                 { title: "Users", link: "/authentication/users", icon: <RiUserSettingsLine /> },
+                { title: "Staff & role access", link: "/account/staff", icon: <RiUserSettingsLine />, roles: ['admin', 'manager', 'pharmacy_manager'] },
                 { title: "Departments", link: "/settings/departments", icon: <RiGroupLine /> },
                 { title: "Login History", link: "/authentication/users-login-history", icon: <RiUserSettingsLine /> },
                 { title: "Security activity", link: "/settings/security-activity", icon: <RiShieldCheckLine />, roles: ['admin', 'super-admin', 'super_admin', 'superadmin'] }
@@ -106,7 +107,8 @@ export const ApplicationSettingsLinks: Link[] =
                 { title: "Laboratory Workflow Access", link: "/operations/laboratory/settings", icon: <RiShieldCheckLine />, roles: ['admin', 'manager'] },
                 { title: "Report Settings", link: "/settings/applicationsettings/reportSettings", icon: <RiFileTextLine /> },
                 { title: "sales session management", link: "/settings/applicationsettings/sales-session-manager", icon: <RiMoneyDollarCircleLine /> },
-                { title: "Update Test Prices Bulk", link: "/settings/applicationsettings/testpanels/pricing", icon: <RiSettings4Line /> }
+                { title: "Update Test Prices Bulk", link: "/settings/applicationsettings/testpanels/pricing", icon: <RiSettings4Line /> },
+                { title: "Delegate Test Price Access", link: "/settings/applicationsettings/testpanels/pricing-access", icon: <RiSettings4Line />, roles: ['admin', 'super-admin', 'super_admin'] }
 
             ]
         },

@@ -51,7 +51,7 @@ const NewPasswordInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
         }
     }
     return <div className={[styles.control, controlClassName].filter(Boolean).join(' ')} data-password-control data-strength={value ? problem ? 'weak' : 'strong' : 'empty'}>
-        <div className={styles.row}><input {...props} ref={element => { field.current = element; if (typeof externalRef === 'function') externalRef(element); else if (externalRef) externalRef.current = element; }} value={value} onChange={changed} type={visible ? 'text' : 'password'} autoComplete="new-password" minLength={12} maxLength={72} style={{ ...props.style, fontFamily: 'ui-monospace, monospace' }} />
+        <div className={styles.row}><input {...props} ref={element => { field.current = element; if (typeof externalRef === 'function') externalRef(element); else if (externalRef) externalRef.current = element; }} value={value} onChange={changed} type={visible ? 'text' : 'password'} autoComplete="new-password" minLength={12} maxLength={72} />
             <button type="button" onClick={() => setVisible(!visible)} aria-pressed={visible} aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? 'Hide' : 'Show'}</button></div>
         <meter min={0} max={3} value={!value ? 0 : problem ? 1 : value.length >= 20 ? 3 : 2} aria-label="Password strength" />
         <small>{value ? problem || (value.length >= 20 ? 'Strong password' : 'Meets password rules') : 'At least 12 characters, a letter and a number. Avoid common passwords. Maximum 72 UTF-8 bytes.'}</small>

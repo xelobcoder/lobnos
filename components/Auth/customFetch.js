@@ -681,9 +681,11 @@ export const activateInstitutionUser = async (id, previousStatus, setUser) => {
 		const { statusCode, message, status, result } = response;
 		if (statusCode === 200 && status == "success") {
 			alert(message);
-			getInstitutionUsers(setUser);
+			setUser(users => users.map(user => user.employeeid === id ? { ...user, activation: currentv } : user));
+			return true;
 		}
 	}
+	return false;
 };
 
 export const getDateExpression = `${new Date().getFullYear()}-${new Date().getMonth() + 1}-${new Date().getDate()}`;

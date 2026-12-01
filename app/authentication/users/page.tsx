@@ -1,7 +1,6 @@
 import React from 'react';
 import ApplicationUsersPage from '../../../components/settingsComponents/ApplicationUserPage';
 import { customFetch } from '../../../components/Auth/customFetch';
-import ApplicationUserLoginHx from '../../../components/settingsComponents/ApllicationUserLoginHx';
 
 
 export default async function Page() {

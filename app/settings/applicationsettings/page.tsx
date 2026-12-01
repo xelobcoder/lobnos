@@ -176,6 +176,7 @@ export default function ApplicationSettings() {
 	const { applicationsettings, setApplicationSettings } = useApplicationSettings();
 	const { user } = applicationsettings;
 	const canManageWorkspaceLayout = roleAllowed(user?.role, ['admin']);
+	const canEditApplicationSettings = roleAllowed(user?.role, ['admin']);
 	const canManageLaboratoryAccess = roleAllowed(user?.role, ['admin', 'manager']);
 
 	const [settings, setSettings] = useState<ApplicationSettingsData | null>(null);
@@ -654,16 +655,16 @@ export default function ApplicationSettings() {
 					<p className="text-muted mb-0">Configure system-wide settings and preferences</p>
 				</div>
 				<div className="d-flex gap-2 flex-wrap">
-                    <Link href="/settings/applicationsettings/facility-setup" className="btn btn-outline-primary">Simple / Standard / Advanced setup</Link>
+                    {canEditApplicationSettings && <Link href="/settings/applicationsettings/facility-setup" className="btn btn-outline-primary">Simple / Standard / Advanced setup</Link>}
 					{canManageLaboratoryAccess && (
 						<Link href="/operations/laboratory/settings" className="btn btn-outline-primary">
 							Laboratory Workflow Access
 						</Link>
 					)}
-					<Link href="/settings/applicationsettings/discount-limits" className="btn btn-outline-secondary">
+					{canEditApplicationSettings && <Link href="/settings/applicationsettings/discount-limits" className="btn btn-outline-secondary">
 						Discount Limits
-					</Link>
-					<Button
+					</Link>}
+					{canEditApplicationSettings && <Button
 						type="submit"
 						disabled={saving}
 						variant="primary"
@@ -672,15 +673,17 @@ export default function ApplicationSettings() {
 					>
 						<RiSaveLine size={18} className="me-2" />
 						{saving ? "Saving Changes..." : "Save Changes"}
-					</Button>
+					</Button>}
 				</div>
 			</div>
 
 			{error && <Alert variant="danger" className="mb-4">{error}</Alert>}
 			{success && <Alert variant="success" className="mb-4">Settings updated successfully!</Alert>}
 
-			<PinSecuritySettings />
+			{canEditApplicationSettings && <PinSecuritySettings />}
+			{!canEditApplicationSettings && <Alert variant="info">You can review application settings here. Only administrators can save facility-wide changes.</Alert>}
 			<Form onSubmit={handleSubmit}>
+				<fieldset disabled={!canEditApplicationSettings} className="border-0 p-0">
 				<section className="card border mb-4 p-3" aria-labelledby="sms-module-heading">
 					<div className="row align-items-center g-3">
 						<div className="col-12 col-lg-8">
@@ -945,6 +948,7 @@ export default function ApplicationSettings() {
 						</div>
 					</div>
 				</div>
+				</fieldset>
 			</Form>
 		</div>
 	);

@@ -31,6 +31,7 @@ function load(file){
 }
 const policy=load(path.join(root,'lib/roleNavigationPolicy.ts'));
 const sidebars=load(path.join(root,'components/Layout/links/RoleSidebars.tsx'));
+const applicationSettingsLinks=load(path.join(root,'components/Layout/links/categories/ApplicationSettingsLinks.tsx')).ApplicationSettingsLinks;
 const settings={allowScientistToRegisterClient:1,departmentStock:['laboratory','imaging'],testPanelsManagement:true};
 const {proxy}=load(path.join(root,'proxy.ts'));
 function flatten(items){return items.flatMap(item=>[...(item.link?[item.link]:[]),...flatten(item.children||[])]);}
@@ -138,6 +139,54 @@ test('manager can open staff delegation without test-list or editor rights',asyn
  const links=sidebars.roleWorkspaceSidebar('manager',[],{testPanelsDelegation:true},'/operations/laboratory');
  assert.ok(flattenTitles(links).includes('Manage test-panel access'));
  panelAccessResponse={success:true,employeeid:7,tenantId:2,branchid:1,can_view:true,can_manage:true,can_delegate:true};
+});
+test('manager can navigate to the delegated staff directory',()=>{
+ assert.equal(policy.canAccessRolePage('manager','/account/staff'),true);
+ assert.ok(pageExists('/account/staff'));
+ assert.ok(sidebars.roleSidebarQuickLinks('manager',[],settings).some(item=>item.href==='/account/staff'));
+});
+test('proxy requires live test-price permission to open the pricing editor',async()=>{
+ const path='/settings/applicationsettings/testpanels/pricing';
+ const previousAccess=panelAccessResponse;
+ sessionUser={role:'manager',employeeid:7,branch:1};
+ panelAccessResponse={success:true,employeeid:7,tenantId:2,branchid:1,can_view:false,can_manage:false,can_delegate:false,can_manage_pricing:true};
+ const allowed=await proxy({url:'https://app.example.test'+path,nextUrl:{pathname:path},cookies:{get:()=>({value:'fixture-token'})}});
+ assert.equal(allowed.type,'next');
+ panelAccessResponse.can_manage_pricing=false;
+ const denied=await proxy({url:'https://app.example.test'+path,nextUrl:{pathname:path},cookies:{get:()=>({value:'fixture-token'})}});
+ assert.equal(denied.type,'redirect');
+ assert.ok(denied.url.endsWith('/unauthorized'));
+ panelAccessResponse.can_manage_pricing=true;
+ const delegationPath='/settings/applicationsettings/testpanels/pricing-access';
+ const deniedDelegation=await proxy({url:'https://app.example.test'+delegationPath,nextUrl:{pathname:delegationPath},cookies:{get:()=>({value:'fixture-token'})}});
+ assert.equal(deniedDelegation.type,'redirect');
+ assert.ok(deniedDelegation.url.endsWith('/unauthorized'));
+ panelAccessResponse=previousAccess;
+});
+test('manager can open application settings without receiving platform-only settings access',()=>{
+ assert.equal(policy.canAccessRolePage('manager','/settings/applicationsettings'),true);
+ assert.equal(policy.canAccessRolePage('manager','/settings/applicationsettings/facility-setup'),false);
+ assert.equal(policy.canAccessRolePage('manager','/settings/facilities'),false);
+ assert.ok(flatten(sidebars.filterRoleSidebar(applicationSettingsLinks,'manager',settings)).includes('/settings/applicationsettings'));
+});
+test('test-price editor navigation requires its separate explicit grant',()=>{
+ const pricing='/settings/applicationsettings/testpanels/pricing';
+ assert.equal(policy.canAccessRolePage('manager',pricing,{testPanelsManagement:true}),false);
+ assert.equal(policy.canAccessRolePage('manager',pricing,{testPanelPriceManagement:true}),true);
+ assert.equal(policy.canAccessRolePage('scientist',pricing,{testPanelPriceManagement:true}),true);
+ const delegation='/settings/applicationsettings/testpanels/pricing-access';
+ assert.equal(pageExists(delegation),true);
+ assert.equal(policy.canAccessRolePage('manager',delegation,{testPanelPriceManagement:true}),false);
+ assert.equal(policy.canAccessRolePage('super_admin',delegation),true);
+ const adminLinks=flatten(sidebars.filterRoleSidebar(applicationSettingsLinks,'admin',settings));
+ const managerLinks=flatten(sidebars.filterRoleSidebar(applicationSettingsLinks,'manager',settings));
+ assert.ok(adminLinks.includes(delegation));
+ assert.ok(!managerLinks.includes(delegation));
+});
+test('staff delegation is discoverable in user management only for authorized staff roles',()=>{
+ for(const role of ['admin','manager','pharmacy_manager'])
+  assert.ok(flatten(sidebars.filterRoleSidebar(applicationSettingsLinks,role,settings)).includes('/account/staff'),role);
+ assert.ok(!flatten(sidebars.filterRoleSidebar(applicationSettingsLinks,'scientist',settings)).includes('/account/staff'));
 });
 test('imaging sidebars exclude laboratory supplies and panels even with both grants and panel authority',()=>{
  const supplied=[
