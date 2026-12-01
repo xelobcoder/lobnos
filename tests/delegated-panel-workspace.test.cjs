@@ -12,6 +12,7 @@ function fixture(pathname,role='scientist',tab='details',canManage=true,canView=
     if(name==='react')return react;
     if(name==='next/link')return {default:'Link',__esModule:true};
     if(name==='next/navigation')return {usePathname:()=>pathname,useRouter:()=>({push:href=>navigations.push(href)}),useSearchParams:()=>({get:()=>tab})};
+    if(name.endsWith('/TestPanelWorkspace'))return {useTestPanelBasePath:()=>pathname.startsWith('/settings/applicationsettings/testpanels')?'/settings/applicationsettings/testpanels':'/operations/laboratory/test-panels'};
     if(name.endsWith('/testPanelNavigation'))return load('lib/testPanelNavigation.ts');
     if(name.endsWith('/testPanelAuthorization'))return load('lib/testPanelAuthorization.ts');
     if(name.endsWith('/roles'))return load('components/Auth/roles.ts');

@@ -144,5 +144,6 @@ test("switching authenticated tenant clears selected staff and fetches that tena
 
 test("application settings mounts PIN controls outside the general settings form", () => {
      const page = fs.readFileSync(path.join(__dirname, "../app/settings/applicationsettings/page.tsx"), "utf8");
-     assert.match(page, /<PinSecuritySettings\s*\/>\s*<Form onSubmit=\{handleSubmit\}>/);
+     assert.match(page, /\{canEditApplicationSettings && <PinSecuritySettings\s*\/>\}/);
+     assert.ok(page.indexOf("<PinSecuritySettings />") < page.indexOf("<Form onSubmit={handleSubmit}>"));
 });
