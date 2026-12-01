@@ -284,6 +284,9 @@ export interface FinancialDayClose {
      id: number;
      branchid: number;
      financial_date: string;
+     close_type: 'daily' | 'period';
+     period_start_date: string;
+     period_end_date: string;
      timezone: string;
      status: FinancialDayCloseStatus;
      workflow_version: number;
@@ -571,7 +574,7 @@ export const accountingApi = {
           return customFetch(`${BASE}/periods${query({ from, to })}`);
      },
 
-     dailyCloses(filters: { branchId?: number; from?: string; to?: string; status?: FinancialDayCloseStatus; page?: number; count?: number }): Promise<ApiResponse<Paginated<FinancialDayClose>>> {
+     dailyCloses(filters: { branchId?: number; from?: string; to?: string; status?: FinancialDayCloseStatus; closeType?: 'daily' | 'period'; page?: number; count?: number }): Promise<ApiResponse<Paginated<FinancialDayClose>>> {
           return customFetch(`${BASE}/daily-closes${query(filters)}`);
      },
 
@@ -585,6 +588,10 @@ export const accountingApi = {
 
      submitDailyClose(financialDate: string, payload: { branchId: number; pin: string; timezone: string; notes?: string; expectedVersion?: number }) {
           return customPost(`${BASE}/daily-closes/${financialDate}/accountant-submit`, 'POST', payload);
+     },
+
+     submitPeriodClose(payload: { branchId: number; startDate: string; endDate: string; pin: string; timezone: string; notes?: string; expectedVersion?: number }) {
+          return customPost(`${BASE}/period-closes/accountant-submit`, 'POST', payload);
      },
 
      decideDailyClose(id: number, payload: { decision: 'approve' | 'reject'; pin: string; reason?: string; notes?: string; expectedVersion: number; overrideSegregationOfDuties?: boolean; overrideReason?: string }) {

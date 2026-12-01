@@ -15,9 +15,10 @@ import MasterCredentialForm from "../MasterCredentialForm";
 import MasterWorkspace from "../MasterWorkspace";
 import FacilityBackups from "../FacilityBackups";
 import CopyTestSetup from "../CopyTestSetup";
+import Monitoring from "../Monitoring";
 
 
-const pages = { "": FacilityDirectory, applications: Applications, audit: Audit, devices: Devices, payments: Payments, plans: Plans, pricing: Pricing, sms: Sms, transactions: Transactions, "copy-test-setup": CopyTestSetup, backups: FacilityBackups };
+const pages = { "": FacilityDirectory, applications: Applications, audit: Audit, devices: Devices, payments: Payments, plans: Plans, pricing: Pricing, sms: Sms, transactions: Transactions, monitoring: Monitoring, "copy-test-setup": CopyTestSetup, backups: FacilityBackups };
 
 export default async function MasterPlatform({ params }: { params: Promise<{ section?: string[] }> }) {
     const { section = [] } = await params;

@@ -24,6 +24,7 @@ const sections: FacilityNavSection[] = [
     { path: "/sms", label: "SMS configuration", Icon: RiSettings4Line },
     { path: "/devices", label: "Medical device interfacing", Icon: RiToolsLine },
     { path: "/backups", label: "Facility backups", Icon: RiDatabase2Line },
+    { path: "/monitoring", label: "Server monitoring", Icon: RiHistoryLine },
     { path: "/audit", label: "Audit logs", Icon: RiHistoryLine },
     {
         path: "/test-catalog",

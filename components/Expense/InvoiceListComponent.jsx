@@ -14,6 +14,16 @@ const statusMap = {
 };
 
 const formatDate = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'}) : 'Not set';
+const toDateTimeLocal = value => {
+     if (!value) return '';
+     const text = String(value);
+     if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return `${text}T00:00`;
+     const date = value instanceof Date ? value : new Date(value);
+     if (Number.isNaN(date.getTime())) return '';
+     const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+     return local.toISOString().slice(0, 16);
+};
+const currentLocalDateTime = () => toDateTimeLocal(new Date());
 /** @param {{branchid: number, employeeid: number, heading?: string, extraActions?: import("react").ReactNode}} props */
 const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", extraActions = null }) => {
      const router = useRouter();
@@ -42,6 +52,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
           payment_account_id: '',
           payment_reference: ''
      });
+     const [expenseDateDefault, setExpenseDateDefault] = useState('');
      const [submittingPayment, setSubmittingPayment] = useState(false);
      const [showReversePaymentModal, setShowReversePaymentModal] = useState(false);
      const [selectedPayment, setSelectedPayment] = useState(null);
@@ -138,15 +149,30 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
           setSelectedInvoice(invoice);
           setPaymentFeedback(null);
           setLoadingPayments(true);
+          setExpenseDateDefault('');
+          let expenseDateValue = invoice?.expense_date || invoice?.date || '';
 
           try {
                let targetExpense = null;
-               if (targetExpenseId) {
-                    if (!invoice.groupId) throw new Error('Expense group details are unavailable for this invoice.');
+               let groupExpenses = [];
+               if (invoice.groupId) {
                     const expensesResponse = await customFetch(`expenses/group/${invoice.groupId}?employeeid=${employeeid}&branchid=${branchid}`);
-                    targetExpense = (expensesResponse?.expenses || []).find((expense) => Number(expense.id) === Number(targetExpenseId));
-                    if (!targetExpense) throw new Error('The approved expense could not be loaded for payment.');
+                    groupExpenses = Array.isArray(expensesResponse?.expenses) ? expensesResponse.expenses : [];
+                    if (targetExpenseId) {
+                         targetExpense = groupExpenses.find((expense) => Number(expense.id) === Number(targetExpenseId));
+                         if (!targetExpense) throw new Error('The approved expense could not be loaded for payment.');
+                    }
+               } else if (targetExpenseId) {
+                    throw new Error('Expense group details are unavailable for this invoice.');
                }
+               const defaultExpense = targetExpense || [...groupExpenses]
+                    .filter((expense) => expense?.date || expense?.expense_date)
+                    .sort((left, right) => String(left.date || left.expense_date).localeCompare(String(right.date || right.expense_date)))[0];
+               expenseDateValue = defaultExpense?.date || defaultExpense?.expense_date || expenseDateValue;
+               const paymentDate = toDateTimeLocal(expenseDateValue) || currentLocalDateTime();
+               const expenseDate = toDateTimeLocal(expenseDateValue);
+               setExpenseDateDefault(expenseDate);
+               if (!expenseDate) setPaymentFeedback({ type: 'warning', message: 'The expense date could not be determined. Confirm the payment date before submitting.' });
                const [paymentsResponse, accountsResponse] = await Promise.all([
                     customFetch(`expenses/payments?employeeid=${employeeid}&branchid=${branchid}&${targetExpenseId ? `expense_id=${targetExpenseId}` : `invoice_id=${invoice.id}`}`),
                     customFetch('expenses/payment-accounts?capability=pay'),
@@ -165,7 +191,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
 
                const totalPaid = payments.filter((payment) => payment.status === 'Paid' && !payment.is_reversed).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
                setPaymentData({
-                    payment_date: new Date().toISOString().slice(0, 16),
+                    payment_date: paymentDate,
                     amount: Math.max(0, Number(targetExpense?.amount ?? invoice.total_amount ?? 0) - totalPaid).toFixed(2),
                     method: '',
                     payment_account_id: '',
@@ -175,16 +201,19 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                setInvoicePayments([]);
                if (targetExpenseId) {
                     setPaymentFeedback({ type: 'danger', message: error?.message || 'Unable to load the approved expense payment details.' });
+                    setExpenseDateDefault(toDateTimeLocal(expenseDateValue));
                     setPaymentData({
-                         payment_date: new Date().toISOString().slice(0, 16),
+                         payment_date: toDateTimeLocal(expenseDateValue) || currentLocalDateTime(),
                          amount: '',
                          method: '',
                          payment_account_id: '',
                          payment_reference: ''
                     });
                } else {
+                    setExpenseDateDefault(toDateTimeLocal(expenseDateValue));
+                    setPaymentFeedback({ type: 'warning', message: error?.message || 'Payment details could not be fully loaded. Confirm the amount and payment date before submitting.' });
                     setPaymentData({
-                         payment_date: new Date().toISOString().slice(0, 16),
+                         payment_date: toDateTimeLocal(expenseDateValue) || currentLocalDateTime(),
                          amount: invoice.total_amount.toString(),
                          method: '',
                          payment_account_id: '',
@@ -628,6 +657,11 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                                        onChange={handlePaymentInputChange}
                                                        required
                                                   />
+                                                  <div className="d-flex flex-wrap gap-2 mt-2">
+                                                       <button type="button" className="btn btn-sm btn-outline-secondary" disabled={!expenseDateDefault} onClick={() => setPaymentData((current) => ({ ...current, payment_date: expenseDateDefault }))}>Use expense date</button>
+                                                       <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setPaymentData((current) => ({ ...current, payment_date: currentLocalDateTime() }))}>Use today</button>
+                                                  </div>
+                                                  <div className="form-text">Defaults to the date the expense was made. Change it to the actual payment date when different.</div>
                                              </div>
                                              {paymentAccounts.length === 0 && <div className="alert alert-warning"><strong>You do not have payment access to any active payment account.</strong><div className="mt-2">An administrator must assign this user <strong>Can pay</strong> on a payment source, and grant <strong>Pay expenses</strong> authority with an amount ceiling.</div><div className="d-flex flex-wrap gap-2 mt-3"><Link className="btn btn-sm btn-outline-primary" href="/accounting/payment-accounts">Manage payment accounts</Link><Link className="btn btn-sm btn-outline-secondary" href="/accounting/delegations">Manage delegated authority</Link></div></div>}
                                              <div className="mb-3">

@@ -21,6 +21,22 @@ Focused regressions:
 node --test tests\device-session-redirect.test.cjs tests\auth-login.test.cjs tests\auth-context.test.cjs tests\login-redirect.test.cjs tests\proxy-cache.test.cjs
 ```
 
+## Master Platform server monitoring
+
+The Master Platform exposes the monitoring dashboard at `/master-platform/monitoring`.
+It records errors emitted through the backend Winston logger and server-instance
+heartbeats in the central system configuration database. Error summaries are
+sanitized; raw metadata and stack traces are not stored. Set a unique
+`PLS_SERVER_INSTANCE_ID` for each backend instance when multiple instances share
+the same host and port.
+
+Instances report heartbeats every 30 seconds and are marked stale after 90
+seconds. Every detected restart is recorded as an outage interval estimated
+from the last heartbeat; intervals over 90 seconds are critical, while shorter
+intervals are warnings. Because the dashboard API runs on the backend it
+monitors, live outage detection while a single backend is offline requires an
+independently hosted monitoring probe.
+
 ## Pharmacy financial-day handovers
 
 ### Medication collection

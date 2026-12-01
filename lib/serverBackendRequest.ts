@@ -38,7 +38,7 @@ export async function serverBackendRequest(endpoint: string, options: RequestIni
     if (credentialPath.endsWith('/platform/master/account') && (options.method ?? 'GET').toUpperCase() !== 'GET') {
         throw new Error('Use the dedicated master account endpoint');
     }
-    const masterRequest = /(?:^|\/)(?:platform\/(?:facilities|payments|master)|marketplace\/platform)(?:\/|$)/.test(credentialPath);
+    const masterRequest = /(?:^|\/)(?:platform\/(?:facilities|payments|master|monitoring)|marketplace\/platform)(?:\/|$)/.test(credentialPath);
     const masterToken = !publicRequest && masterRequest ? (await cookies()).get('pls-master-session')?.value : undefined;
     const context = publicRequest || masterRequest ? null : await getServerRequestContext();
     const authenticated = Boolean(context?.tenantId && context.PLS_SESSION && context.PLS_PRIME_TENANT_SESSION);

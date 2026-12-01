@@ -8,6 +8,38 @@ const ts = require("typescript");
 
 const root = path.join(__dirname, "..");
 
+test("server backend requests forward the master session to monitoring APIs", async () => {
+	const exports = {};
+	let forwardedHeaders;
+	const source = readFileSync(path.join(root, "lib/serverBackendRequest.ts"), "utf8");
+	vm.runInNewContext(ts.transpileModule(source, {
+		compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+	}).outputText, {
+		exports,
+		URL,
+		Headers,
+		AbortSignal,
+		process: { env: { NODE_ENV: "development", DEVELOPMENT_BASEURL: "http://backend.test/api/v1/" } },
+		fetch: async (_url, options) => {
+			forwardedHeaders = options.headers;
+			return new Response("{}", { status: 200 });
+		},
+		require(name) {
+			if (name === "server-only") return {};
+			if (name === "next/headers") return { cookies: async () => ({ get: name => name === "pls-master-session" ? { value: "master-session-secret" } : undefined }) };
+			if (name === "./serverRequestContext") return { getServerRequestContext: async () => { throw new Error("Master requests must not use a tenant session"); } };
+			if (name === "./serverBackendAccess") return { getBackendAuthorization: () => undefined, assertBackendTransport: () => {} };
+			if (name === "./apiBaseUrl") return { usesTenantQuery: () => false };
+			throw new Error(`Unexpected dependency: ${name}`);
+		},
+	});
+
+	await exports.serverBackendRequest("platform/monitoring?limit=100");
+
+	assert.equal(forwardedHeaders.get("x-pls-master-session"), "master-session-secret");
+	assert.equal(forwardedHeaders.get("pls-prime-tenant-session"), null);
+});
+
 for (const route of ["v1", "inventory"]) {
 	test(`${route} route awaits promised path parameters before forwarding requests`, async () => {
 		const exports = {};

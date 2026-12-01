@@ -48,6 +48,7 @@ export interface ICompensation {
      bank_name?: string;
      bank_branch?: string;
      mobile_money_number?: string;
+     mobile_money_network?: 'MTN' | 'Vodafone' | 'AirtelTigo';
      effective_from: string;
      effective_to?: string;
      is_active: boolean;
@@ -82,6 +83,7 @@ const compensationSchema = z.object({
      bank_name: z.string().optional(),
      bank_branch: z.string().optional(),
      mobile_money_number: z.string().optional(),
+     mobile_money_network: z.enum(['MTN', 'Vodafone', 'AirtelTigo']).optional(),
      effective_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Effective from date must be in YYYY-MM-DD format'),
      effective_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Effective to date must be in YYYY-MM-DD format').optional(),
      is_active: z.boolean(),
@@ -128,6 +130,12 @@ const compensationSchema = z.object({
 }, {
      message: 'Mobile money number is required for mobile money payment method',
      path: ['mobile_money_number']
+}).refine((data) => {
+     if (data.payment_method === 'mobile_money') return !!data.mobile_money_network;
+     return true;
+}, {
+     message: 'Mobile money network is required for mobile money payment method',
+     path: ['mobile_money_network']
 }).refine((data) => {
      if (data.effective_to && data.effective_from) {
           const from = new Date(data.effective_from);
@@ -305,6 +313,7 @@ export default function EditCompensationPage() {
                bank_name: formData.bank_name || undefined,
                bank_branch: formData.bank_branch || undefined,
                mobile_money_number: formData.mobile_money_number || undefined,
+               mobile_money_network: formData.mobile_money_network || undefined,
                effective_from: formData.effective_from,
                effective_to: formData.effective_to || undefined,
                is_active: formData.is_active,
@@ -591,18 +600,20 @@ export default function EditCompensationPage() {
                                                        />
                                                   </div>
                                                   <div className="col-md-6">
-                                                       <label className="form-label">Mobile Money Network</label>
+                                                       <label className="form-label">Mobile Money Network <span className="text-danger">*</span></label>
                                                        <select aria-label="Mobile Money Network"
                                                             className="form-select"
                                                             name="mobile_money_network"
                                                             value={formData.mobile_money_network}
                                                             onChange={handleChange}
+                                                            required
                                                        >
                                                             <option value="">Select Network</option>
                                                             <option value="MTN">MTN Mobile Money</option>
                                                             <option value="Vodafone">Vodafone Cash</option>
                                                             <option value="AirtelTigo">AirtelTigo Money</option>
                                                        </select>
+                                                       <small className="form-text text-muted">Employees may share a network and salary amount, but each active payout number must be unique on that network.</small>
                                                   </div>
                                              </>
                                         )}
