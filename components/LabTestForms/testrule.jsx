@@ -128,6 +128,10 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
         const value = ev.target.value;
 		const newRule = [...rule];
 		newRule[index]["value"] = value;
+		const persisted = persistedRule[index];
+		newRule[index]["entrymode"] = persisted && String(value) === String(persisted.value)
+			? (persisted.entrymode || "manual")
+			: "manual";
 		setRule(newRule);
 	};
 
@@ -149,7 +153,13 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 			}
 
 			const transformed = rule.map((item) => {
-				return { field: item?.name, value: item?.value, fieldid: item.fieldid, originalvalue: item?.value };
+				return {
+					field: item?.name,
+					value: item?.value,
+					fieldid: item.fieldid,
+					originalvalue: item?.value,
+					entrymode: item?.entrymode || "manual",
+				};
 			});
 
 			const allHasValues = transformed.some((a) => a.value == "");
