@@ -64,6 +64,7 @@ export const LaboratoryOperationsLinks: Link[] = [
         children: [
             { title: "Patient Archives", link: "/operations/laboratory/patientarchives", icon: <RiFileListLine /> },
             { title: "Audit Log", link: "/operations/laboratory/auditlogs", icon: <RiFileListLine /> },
+            { title: "Analyzer Transmissions", link: "/operations/laboratory/analyzer-transmissions", icon: <RiFileListLine /> },
             { title: "Laboratory Result Not Delivered", link: "/operations/laboratory/undelivered", icon: <RiFileListLine /> },
         ]
     },

@@ -698,6 +698,7 @@ const LaboratoryOperationsLinks: Link[] = [
      { title: "Released Results", link: "/operations/laboratory/released", icon: <RiFileListLine /> },
      { title: "Report Versions & Amendments", link: "/operations/laboratory/validated/report-history", icon: <RiFileListLine /> },
      { title: 'Audit Log', link: '/operations/laboratory/auditlogs', icon: <RiFileListLine /> },
+     { title: 'Analyzer Transmissions', link: '/operations/laboratory/analyzer-transmissions', icon: <RiFileListLine /> },
      { title: 'Patient Archives', link: '/operations/laboratory/patientarchives', icon: <RiFileListLine /> },
      { title: "Critical Values Alert", link: `/operations/laboratory/criticalvaluesAlert`, icon: <RiAlarmWarningLine /> },
      { title: "Turn around Time", link: `/operations/laboratory/turnaroundtime`, icon: <RiTimeLine /> },
