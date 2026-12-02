@@ -11,6 +11,8 @@ import "../../../styles/prime-table.css";
 import { ButtonGroup } from "react-bootstrap";
 import { RiFilePdf2Line, RiArrowUpDownLine } from "@remixicon/react";
 
+/** @typedef {{ type: "zebra" | "status" | "custom" | "none", statusField?: string, getRowClassName?: (original: any, index: number) => string, getRowStyle?: (original: any, index: number) => object }} RowStyling */
+
 /** Plain rendering of the full export dataset with the table's own column renderers. */
 function ExportRowsTable({ columns, data }) {
 	const { headerGroups, rows, prepareRow } = useTable({ columns, data });
@@ -51,7 +53,7 @@ export default function PrimeTable({
 	handleSeverSideProcessing,
 	urlparams = {},
 	theme = null,
-	rowStyling = null,
+	rowStyling = /** @type {RowStyling | null} */ (null),
 	totalRecords = /** @type {number|null} */ (null),
 	initialPageSize = /** @type {number|null} */ (null),
 }) {

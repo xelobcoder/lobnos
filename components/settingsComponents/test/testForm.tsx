@@ -1,4 +1,3 @@
-import ReportValidationRules,{ReportValidationDraft} from './ReportValidationRules';
 import { useTestPanelBasePath } from '../TestPanelWorkspace';
 import { useEffect, useState, useCallback, useRef, ChangeEvent, FormEvent, ReactNode, FC } from "react";
 import { ToastContainer, toast } from 'react-toastify';
@@ -85,8 +84,6 @@ const TestForm: FC<TestFormProps> = ({ method, customtest, testid, router, onNav
 	});
 	const [isSaving,setSaving]=useState(false);
 	const saveInFlight=useRef(false);
-    const [validationDraft,setValidationDraft]=useState<ReportValidationDraft|null>(null);
-    const updateValidationDraft=useCallback((draft:ReportValidationDraft)=>{setValidationDraft(draft);setSaveFeedback(null);},[]);
 	const [saveFeedback,setSaveFeedback]=useState<{kind:'success'|'error';message:string}|null>(null);
 	const showSaveError=(message:string)=>{setSaveFeedback({kind:'error',message});toast.error(message,{autoClose:5000});};
 	const [FieldDisabledDueNone, setFieldDisabledDueNone] = useState<boolean>(false);
@@ -167,14 +164,12 @@ const TestForm: FC<TestFormProps> = ({ method, customtest, testid, router, onNav
 			return;
 		}
 
-		if(method==='PUT'&&testid&&(!validationDraft||validationDraft.testid!==testid||validationDraft.loading||validationDraft.error)){showSaveError(validationDraft?.error||'Wait for report validation rules to load before saving.');return;}
 		saveInFlight.current=true;
 		setSaving(true);
 		let detailsSaved=false;
 		try {
 			const response = await customPost(`testpanel/list`, method, {
 				...data,
-				...(method==='PUT'&&testid?{reportValidationRules:validationDraft!.rules}:{}),
 				sample_container: resolvedSampleContainerId,
 				employeeid,
 			});
@@ -191,15 +186,15 @@ const TestForm: FC<TestFormProps> = ({ method, customtest, testid, router, onNav
 					employeeid,
 				});
 				if (qcResponse?.status !== 'success') {
-					showSaveError(`Test details and report validation rules saved, but QC settings were not saved: ${qcResponse?.message || 'Please retry.'}`);
+					showSaveError(`Test details saved, but QC settings were not saved: ${qcResponse?.message || 'Please retry.'}`);
 					return;
 				}
 			}
 
-			setSaveFeedback({kind:"success",message:"Test details and report validation rules saved successfully."});
-			toast.success("Test details and report validation rules saved successfully.", { autoClose: 2500 });
+			setSaveFeedback({kind:"success",message:"Test details saved successfully."});
+			toast.success("Test details saved successfully.", { autoClose: 2500 });
 		} catch (error) {
-			showSaveError(detailsSaved?"Test details and report validation rules saved, but QC settings could not be confirmed. Please retry.":"Unable to confirm the save. Please retry.");
+			showSaveError(detailsSaved?"Test details saved, but QC settings could not be confirmed. Please retry.":"Unable to confirm the save. Please retry.");
 		} finally {
 			saveInFlight.current=false;
 			setSaving(false);
@@ -299,7 +294,6 @@ const TestForm: FC<TestFormProps> = ({ method, customtest, testid, router, onNav
 							setTestData={setTestData}
 						/>
 						<hr />
-                        {method === 'PUT' && testid && <ReportValidationRules testid={testid} onStateChange={updateValidationDraft} disabled={isSaving}/> }
 						<div>
 							<button
 								type="submit"

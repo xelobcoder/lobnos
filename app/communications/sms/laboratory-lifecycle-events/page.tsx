@@ -1,8 +1,5 @@
 'use client';
 import { useState, useCallback, useEffect } from "react";
-import Modal from 'react-bootstrap/Modal';
-import Button from 'react-bootstrap/Button';
-import Form from 'react-bootstrap/Form';
 import Badge from 'react-bootstrap/Badge';
 import { customFetch, customPost } from "../../../../components/Auth/customFetch";
 import { toast } from 'react-toastify';

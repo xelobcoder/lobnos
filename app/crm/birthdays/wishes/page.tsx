@@ -1,7 +1,9 @@
 "use client";
 import React, { useEffect, useState } from 'react';
-import { customFetch } from '../../../../components/Auth/customFetch';
+import { customFetch, customFetchMutation } from '../../../../components/Auth/customFetch';
 import { RiCakeLine, RiPhoneLine, RiWhatsappLine, RiMailLine } from '@remixicon/react';
+import { useApplication } from '../../../../components/Auth/useApplicationContext';
+import { smsCapabilities } from '../../../../lib/sms';
 import styles from './BirthdayWishes.module.css';
 
 type BirthdaySectionKey = 'today' | 'upcoming' | 'week' | 'month';
@@ -68,6 +70,7 @@ const normalizeSectionData = (payload: any): BirthdaySectionData => {
 };
 
 export default function BirthdayWishes() {
+    const canSendBirthdaySms = smsCapabilities(useApplication().user?.role).setup;
     const [activeTab, setActiveTab] = useState<BirthdaySectionKey>('today');
     const [sections, setSections] = useState<Record<BirthdaySectionKey, BirthdaySectionData>>({
         today: defaultSection(),
@@ -83,6 +86,8 @@ export default function BirthdayWishes() {
     });
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [sendingPatientId, setSendingPatientId] = useState<number | null>(null);
+    const [actionFeedback, setActionFeedback] = useState<{ patientId: number; message: string; error: boolean } | null>(null);
 
     const fetchSection = async (sectionKey: BirthdaySectionKey) => {
         if (loadedTabs[sectionKey]) {
@@ -111,6 +116,24 @@ export default function BirthdayWishes() {
 
     const activeSection = sections[activeTab];
 
+    const sendBirthdaySms = async (person: BirthdayPerson) => {
+        if (!window.confirm(`Send the configured birthday SMS to ${person.fullname} at ${person.mobile_number}?`)) return;
+        setSendingPatientId(person.patientid);
+        setActionFeedback(null);
+        try {
+            const response = await customFetchMutation(`sms/events/birthday/${person.patientid}/send`, 'POST', {});
+            if (!response?.success) throw new Error(response?.error || 'Birthday SMS was not queued.');
+            setActionFeedback({ patientId: person.patientid, message: 'Birthday SMS queued.', error: false });
+        } catch (err) {
+            setActionFeedback({
+                patientId: person.patientid,
+                message: err instanceof Error ? err.message : 'Birthday SMS could not be queued.',
+                error: true,
+            });
+        } finally {
+            setSendingPatientId(null);
+        }
+    };
 
     const renderPersonCard = (person: BirthdayPerson, sectionKey: BirthdaySectionKey) => (
         <div key={person.patientid} className={styles.birthdayCard}>
@@ -152,6 +175,20 @@ export default function BirthdayWishes() {
                     </p>
                 ) : null}
             </div>
+            {sectionKey === 'today' && person.mobile_number && canSendBirthdaySms ? (
+                <div className={styles.smsAction}>
+                    <button
+                        type="button"
+                        disabled={sendingPatientId !== null}
+                        onClick={() => void sendBirthdaySms(person)}
+                    >
+                        {sendingPatientId === person.patientid ? 'Queueing...' : 'Send birthday SMS'}
+                    </button>
+                    {actionFeedback?.patientId === person.patientid ? (
+                        <p role={actionFeedback.error ? 'alert' : 'status'}>{actionFeedback.message}</p>
+                    ) : null}
+                </div>
+            ) : null}
         </div>
     );
 

@@ -1174,6 +1174,7 @@ const SmsLinks: Link[] = [
      { title: "SMS Jobs", link: "/communications/sms/jobs/list", icon: <RiFileListLine /> },
      { title: 'Create SMS Job', link: '/communications/sms/jobs', icon: <RiFileAddLine /> },
      { title: "Laboratory Lifecycle Events", link: "/communications/sms/laboratory-lifecycle-events", icon: <RiHistoryLine /> },
+     { title: "Holiday SMS Calendar", link: "/communications/sms/holiday-calendar", icon: <RiCalendarEventLine /> },
      { title: "SMS Templates", link: "/communications/sms/templates", icon: <RiFileAddLine /> },
 ];
 

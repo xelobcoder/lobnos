@@ -191,6 +191,29 @@
     color: #999;
 }
 
+.smsAction {
+    margin-top: 16px;
+}
+
+.smsAction button {
+    border: 0;
+    border-radius: 6px;
+    background: #d9468f;
+    color: #fff;
+    padding: 9px 14px;
+    cursor: pointer;
+}
+
+.smsAction button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.smsAction p {
+    margin: 8px 0 0;
+    font-size: 0.9rem;
+}
+
 .loading {
     text-align: center;
     padding: 40px;

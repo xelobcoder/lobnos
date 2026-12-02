@@ -73,7 +73,7 @@ export function roleSidebarSource(role: unknown, supplied: Link[]): Link[] {
           case 'crm': return CrmStaffLinks; case 'cashier': return CashierLinks; case 'marketer': return MarketingStaffLinks;
           case 'doctor': case 'medicalofficer': case 'consultant': case 'pharmacydoctor': case 'pharmacynurse': return [item('Practitioner workspace', '/doctor'), item('Consultations', '/doctor/consultation'), item('My clinical access', '/doctor/permissions')];
           case 'nurse': case 'nursing': return [item('Operations Learning Center', '/operations/guide'), item('Patients & triage', '/doctor/consultation'), item('Vital signs', '/operations/laboratory/vitals/record-vital-sign')];
-          case 'headoflaboratory': return [item('Operations Learning Center', '/operations/guide'), item('Laboratory requisitions', '/operations/laboratory/requisitions'), item('Manage test panels', '/operations/laboratory/test-panels/testlist')];
+          case 'headoflaboratory': return LaboratoryOperationsLinks;
           case 'headofimaging': return [item('Operations Learning Center', '/operations/guide'), item('Imaging Operations', '/operations/imaging'), item('Imaging requisitions', '/operations/imaging/ultrasound/requisitions')];
           case 'scientist': return LaboratoryOperationsLinks; case 'phlebotomist': return PhlebotomyLinks; case 'sonographer': return ImagingLinks;
           case 'storekeeper': return InventoryLinks; case 'accountant': return [...AccountingLinks, item('Inventory Learning Center', '/inventory/guide'), { title: 'Collections', link: '', children: CashCollectionLinks }, ...ExpensesLinks, { title: 'Payroll', link: '', children: PayrollLinks }, { title: 'Commissions', link: '', children: CommissionLinks }];

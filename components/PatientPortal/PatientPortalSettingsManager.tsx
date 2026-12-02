@@ -17,6 +17,12 @@ interface AuditEntry {
      resource: string | null;
      resource_id: string | null;
      ip_address: string | null;
+     location_city: string | null;
+     location_region: string | null;
+     location_country: string | null;
+     location_country_code: string | null;
+     location_accuracy_km: number | null;
+     user_agent: string | null;
      created_at: string;
 }
 
@@ -183,11 +189,12 @@ export default function PatientPortalSettingsManager() {
                               <Button size="sm" type="submit" variant="outline-secondary">Filter</Button>
                          </Form>
                     </div>
+                    <p className="small text-muted">Sign-in locations are approximate IP-based estimates and may be affected by VPNs, mobile networks, or proxies.</p>
                     {audit.error && <Alert variant="danger">{audit.error}</Alert>}
                     {audit.loading ? <div className={styles.empty}><Spinner animation="border" size="sm" className="me-2" />Loading activity...</div> : !audit.error && (
                          (audit.data || []).length === 0 ? <p className={styles.empty}>No portal activity recorded.</p> : (
                               <Table responsive hover size="sm" className={`${styles.table} align-middle`}>
-                                   <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Patient</th><th>Reference</th><th>IP address</th></tr></thead>
+                                   <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Patient</th><th>Reference</th><th>IP address</th><th>Approx. location</th><th>Browser/device</th></tr></thead>
                                    <tbody>
                                         {(audit.data || []).map((entry) => (
                                              <tr key={entry.id}>
@@ -197,6 +204,10 @@ export default function PatientPortalSettingsManager() {
                                                   <td>{entry.patientid ?? '-'}</td>
                                                   <td>{entry.resource ? `${entry.resource}${entry.resource_id ? ` ${entry.resource_id}` : ''}` : '-'}</td>
                                                   <td>{entry.ip_address || '-'}</td>
+                                                  <td title={entry.location_accuracy_km ? `Approximate radius: ${entry.location_accuracy_km} km` : undefined}>
+                                                       {[entry.location_city, entry.location_region, entry.location_country].filter(Boolean).join(', ') || '-'}
+                                                  </td>
+                                                  <td>{entry.user_agent || '-'}</td>
                                              </tr>
                                         ))}
                                    </tbody>

@@ -166,7 +166,7 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
                     "/billing/sales/branches",
                ].some((root) => within(p, root)) || p === "/crm/pricelist"
           );
-     if (key === "headoflaboratory") return within(p, "/operations/laboratory/requisitions");
+     if (key === "headoflaboratory") return within(p, "/operations/laboratory");
      if (key === "headofimaging") return within(p, "/operations/imaging/ultrasound/requisitions");
      if (key === "scientist")
           return (

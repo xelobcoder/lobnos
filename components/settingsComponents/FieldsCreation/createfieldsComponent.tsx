@@ -272,6 +272,12 @@ export default function CreateTestFields({ testid, testname, testRules, fieldCon
 		setIsLoading(true);
 		try {
 			const saved = await updateFieldsRules(data, testid);
+			if (saved.pendingApproval) {
+				setOrderChanged(false);
+				toast.info(saved.message || "Parameter changes submitted for approval. Live settings remain unchanged until approved.");
+				onRefresh?.();
+				return;
+			}
 			if (Array.isArray(saved.data)) setData(orderedTestParameters(saved.data));
 			toast.success("Fields updated successfully!");
 			setOrderChanged(false);

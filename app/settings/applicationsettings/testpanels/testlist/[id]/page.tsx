@@ -12,11 +12,14 @@ import LiteratureTab from "../../../../../../components/settingsComponents/test/
 import OutsourcingTab from "../../../../../../components/settingsComponents/test/tabs/OutsourcingTab";
 import ReportSettingsTab from "../../../../../../components/settingsComponents/test/tabs/ReportSettingsTab";
 import CalculationTab from "../../../../../../components/settingsComponents/test/tabs/CalculationTab";
+import TestPanelConfigurationHistory from "../../../../../../components/settingsComponents/test/tabs/TestPanelConfigurationHistory";
+import ReportValidationRules from "../../../../../../components/settingsComponents/test/ReportValidationRules";
+import TestPanelConfigurationApprovals from "../../../../../../components/settingsComponents/test/tabs/TestPanelConfigurationApprovals";
 import { customFetch } from "../../../../../../components/Auth/customFetch";
 import {testEditorDetail} from '../../../../../../lib/testEditorData';
 import ui from '../../../../../../components/Billing/billing-strategy/StrategyWorkspace.module.css';
 
-type TestEditorTab = 'details' | 'fields' | 'calculations' | 'procedure' | 'literature' | 'outsourcing' | 'reportSettings' | 'criticalActions';
+type TestEditorTab = 'details' | 'fields' | 'calculations' | 'procedure' | 'literature' | 'outsourcing' | 'reportSettings' | 'validationRules' | 'approvals' | 'criticalActions' | 'history';
 
 const TABS: { key: TestEditorTab; label: string }[] = [
     { key: 'details', label: 'Test Details' },
@@ -27,14 +30,23 @@ const TABS: { key: TestEditorTab; label: string }[] = [
     { key: 'outsourcing', label: 'Outsourcing' },
     { key: 'criticalActions', label: 'Critical-value actions' },
     { key: 'reportSettings', label: 'Report Settings' },
+    { key: 'validationRules', label: 'Report Validation Rules' },
+    { key: 'approvals', label: 'Configuration Approvals' },
+    { key: 'history', label: 'Configuration History' },
 ];
 
 export default function SingleTestEdit(props: { params: Promise<{ id: number }> }) {
     const params = use(props.params);
     const router = useRouter();
     const basePath = useTestPanelBasePath();
-    const isOwner = roleAllowed(useApplicationSettings().applicationsettings.user?.role, ['admin']);
-    const tabs = TABS.filter(tab => (basePath !== '/master-platform/test-catalog' || tab.key !== 'outsourcing') && (isOwner || !['outsourcing', 'criticalActions'].includes(tab.key)));
+    const userRole = useApplicationSettings().applicationsettings.user?.role;
+    const isOwner = roleAllowed(userRole, ['admin']);
+    const canReviewConfigurations = basePath !== '/master-platform/test-catalog' && roleAllowed(userRole, ['admin', 'manager', 'head_of_laboratory']);
+    const tabs = TABS.filter(tab =>
+        (basePath !== '/master-platform/test-catalog' || tab.key !== 'outsourcing') &&
+        (tab.key !== 'approvals' || canReviewConfigurations) &&
+        (isOwner || !['outsourcing', 'criticalActions'].includes(tab.key))
+    );
     const searchParams = useSearchParams();
     const testid = params.id;
     const initialTab = (searchParams?.get('tab') as TestEditorTab) || 'details';
@@ -110,6 +122,15 @@ export default function SingleTestEdit(props: { params: Promise<{ id: number }> 
                 {isOwner && activeTab === 'criticalActions' && <CriticalPolicySettings testid={testid} />}
                 {activeTab === 'reportSettings' && (
                     <div className="mx-2"><ReportSettingsTab testid={testid} testname={testname} /></div>
+                )}
+                {activeTab === 'validationRules' && (
+                    <div className="mx-2"><ReportValidationRules testid={Number(testid)} /></div>
+                )}
+                {canReviewConfigurations && activeTab === 'approvals' && (
+                    <div className="mx-2"><TestPanelConfigurationApprovals testid={Number(testid)} /></div>
+                )}
+                {activeTab === 'history' && (
+                    <div className="mx-2"><TestPanelConfigurationHistory testid={Number(testid)} /></div>
                 )}
             </div>
         </section>

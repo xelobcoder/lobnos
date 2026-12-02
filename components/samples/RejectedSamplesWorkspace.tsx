@@ -24,6 +24,7 @@ export default function RejectedSamplesWorkspace() {
      const user = applicationsettings?.user;
      const canDecide = roleAllowed(user?.role, ['admin', 'manager', 'scientist']);
      const canCollect = roleAllowed(user?.role, ['admin', 'manager', 'scientist', 'phlebotomist', 'phelobotomist']);
+     const canSendRejectionSms = canDecide;
      const [data, setData] = useState<Worklist>(empty);
      const [loading, setLoading] = useState(true);
      const [error, setError] = useState('');
@@ -38,6 +39,8 @@ export default function RejectedSamplesWorkspace() {
      const [reviewNotes, setReviewNotes] = useState('');
      const [confirmation, setConfirmation] = useState<'usable' | 'rejection_upheld' | 'recollect' | null>(null);
      const [busy, setBusy] = useState(false);
+     const [smsBusy, setSmsBusy] = useState(false);
+     const [smsQueuedSampleId, setSmsQueuedSampleId] = useState<number | null>(null);
      const [collect, setCollect] = useState<Sample | null>(null);
      const request = useRef(0), detailRequest = useRef(0), mutation = useRef(false);
      const load = useCallback(async () => {
@@ -87,6 +90,28 @@ export default function RejectedSamplesWorkspace() {
           } catch (e: any) { setDetailError(e.message || 'Unable to save this action.'); }
           finally { mutation.current = false; setBusy(false); }
      };
+     const sendRejectionSms = async () => {
+          if (!detail || !selected || smsBusy || detail.status !== 'rejected') return;
+          const ascensionId = Number(detail.tests?.[0]?.ascensionId);
+          if (!Number.isSafeInteger(ascensionId) || ascensionId <= 0) {
+               setDetailError('This sample has no linked test order for a rejection notification.');
+               return;
+          }
+          if (!window.confirm(`Queue the configured rejection SMS for ${detail.patient_name || `patient ${detail.patientid}`}?`)) return;
+          setSmsBusy(true);
+          setDetailError('');
+          try {
+               const response = await customFetchMutation(`physical-samples/${detail.id}/rejection-sms`, 'POST', {});
+               if (!response?.success) throw new Error(response?.message || 'Rejection SMS was not queued.');
+               setSmsQueuedSampleId(Number(detail.id));
+               toast.success('Rejection SMS queued.');
+               await loadDetail(selected);
+          } catch (e: any) {
+               setDetailError(e.message || 'Rejection SMS could not be queued.');
+          } finally {
+               setSmsBusy(false);
+          }
+     };
      const search = (event: FormEvent) => { event.preventDefault(); setFilters(previous => ({ ...previous, search: query.trim(), page: 1 })); };
      const hasFilters = !!filters.search || !!filters.startDate || !!filters.endDate || filters.status !== 'rejected_or_recollection';
      const reset = () => { setQuery(''); setFilters(previous => ({ ...previous, search: '', status: 'rejected_or_recollection', startDate: '', endDate: '', page: 1 })); };
@@ -106,6 +131,7 @@ export default function RejectedSamplesWorkspace() {
                     {detailError && <div className="alert alert-danger" role="alert">{detailError}{!detail && <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => selected && loadDetail(selected)}>Retry</button>}</div>}
                     {detail && <><div className={styles.caseSummary}><div><strong>{detail.sample_type_name || 'Specimen'} / {detail.container_type_name || 'Container'}</strong><span className={styles.badge}>{words(detail.status)}</span></div><p>{detail.tests?.map((test: any) => test.testName).join(', ') || 'No linked tests recorded'}</p><div className={styles.reason}><strong>Rejection reason</strong><p className="mb-0 mt-1">{detail.rejection_reason || 'No reason recorded'}</p></div></div><div className={`${styles.tabs} ${styles.drawerTabs}`} role="group" aria-label="Case sections">{[['action', 'Next action'], ['history', 'History'], ['notifications', 'Patient notifications']].map(([value, label]) => <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? styles.active : ''} onClick={() => setTab(value as typeof tab)}>{label}</button>)}</div>
                     {tab === 'action' && <section className={styles.actionSection}>
+                         {canSendRejectionSms && detail.status === 'rejected' && <div className="alert alert-warning"><strong>Patient notification</strong><p>Queue the configured SMS for this rejected sample to the saved patient contact.</p><button type="button" className="btn btn-outline-primary" disabled={smsBusy || smsQueuedSampleId === Number(detail.id)} onClick={() => void sendRejectionSms()}>{smsQueuedSampleId === Number(detail.id) ? 'SMS queued' : smsBusy ? 'Queueing SMS…' : 'Confirm and queue rejection SMS'}</button>{smsQueuedSampleId === Number(detail.id) && <Link className="d-block mt-2" href="/communications/sms/jobs/list">Review SMS delivery status</Link>}</div>}
                          {replacement ? <><h3>Replacement already started</h3><p>{replacement.sample_uid} is <strong>{words(replacement.status)}</strong>. Continue the existing recollection instead of creating another container.</p><button className="btn btn-primary" onClick={() => selected && setCollect(selected)}>Open collection</button></> : ['accepted', 'received'].includes(detail.status) ? <div className="alert alert-success"><strong>Case resolved</strong><p className="mb-0">This container is now {words(detail.status)}. The worklist has been refreshed.</p></div> : <>
                          {detail.status === 'rejected' && latestReview?.status !== 'pending' && <><h3>Request an independent review</h3><p>Ask another scientist to assess whether the existing sample can be used.</p><label className="form-label" htmlFor="rejection-review-reason">Reason for review</label><textarea id="rejection-review-reason" className="form-control" rows={3} maxLength={1000} disabled={busy} value={reviewReason} onChange={e => setReviewReason(e.target.value)} placeholder="Explain why this rejection needs another assessment" /><button type="button" className="btn btn-primary mt-3" disabled={busy || !canCollect || reviewReason.trim().length < 3} onClick={() => act('request')}>Request review</button></>}
                          {latestReview?.status === 'pending' && <><h3>Independent review pending</h3><p>Requested by {latestReview.requested_by_name || `Employee ${latestReview.requested_by}`} on {date(latestReview.requested_at)}.</p>{latestReview.request_reason && <blockquote className={styles.quote}>{latestReview.request_reason}</blockquote>}{independent ? <><label className="form-label" htmlFor="rejection-review-notes">Review findings</label><textarea id="rejection-review-notes" className="form-control" rows={3} maxLength={2000} disabled={busy} value={reviewNotes} onChange={e => setReviewNotes(e.target.value)} placeholder="Record your findings before making a decision" /><div className="d-flex flex-wrap gap-2 mt-3"><button className="btn btn-outline-danger" disabled={busy || !reviewNotes.trim()} onClick={() => setConfirmation('rejection_upheld')}>Uphold rejection</button><button className="btn btn-success" disabled={busy || !reviewNotes.trim()} onClick={() => setConfirmation('usable')}>Mark sample usable</button></div></> : <div className="alert alert-info">{Number(latestReview.requested_by) === Number(user?.employeeid) ? 'A different scientist must make this decision. You cannot approve your own review request.' : 'An authorized scientist must make the review decision.'}<Link className="d-block mt-2" href="/operations/phelobotomy/review-requests">View review requests</Link></div>}</>}

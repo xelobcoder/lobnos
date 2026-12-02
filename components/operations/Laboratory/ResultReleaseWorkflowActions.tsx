@@ -30,7 +30,7 @@ const statusMessage = (workflow: any) => {
      if (workflow.releaseBlockedReason) return workflow.releaseBlockedReason;
      if (workflow.releaseStatus === 'awaiting_validation') return 'Complete the required result validations first.';
      if (workflow.releaseStatus === 'awaiting_different_validator') return 'A validator who did not enter the result must approve it.';
-     if (workflow.releaseStatus === 'awaiting_manager_approval') return 'Manager approval is required before release.';
+     if (workflow.releaseStatus === 'awaiting_manager_approval') return 'Manager or Head of Laboratory approval is required before release.';
      if (workflow.releaseStatus === 'released') return 'This result has been signed and released.';
      if (workflow.differentReleaserRequired && workflow.validatorIds?.includes(workflow.viewerEmployeeId)) return 'A staff member who did not validate this result must release it.';
      if (!workflow.canRelease) return 'Your staff account is not eligible to release this result under the facility settings.';
@@ -114,11 +114,11 @@ export default function ResultReleaseWorkflowActions({ inline = false, ascension
           <>
                {workflow?.canApproveManager ? (
                     <ActionItem as="button" onClick={() => void open('manager')}>
-                         Manager approval
+                         Supervisor approval
                     </ActionItem>
                ) : workflow?.managerApprovalRequired && !workflow?.managerApproved && workflow?.validationComplete ? (
-                    <ActionItem as="button" disabled title="Only a manager or administrator can approve">
-                         Manager approval pending
+                    <ActionItem as="button" disabled title="Only a manager, Head of Laboratory, or administrator can approve">
+                    Supervisor approval pending
                     </ActionItem>
                ) : null}
                {workflow?.releaseStatus !== 'released' ? (
@@ -137,7 +137,7 @@ export default function ResultReleaseWorkflowActions({ inline = false, ascension
                )}
                <Modal show={show} onHide={() => !busy && setShow(false)} size="xl" scrollable backdrop="static" dialogClassName={styles.dialog}>
                     <Modal.Header closeButton={!busy} className={styles.header}>
-                         <div><Modal.Title className="h5 fw-bold mb-1">{intent === 'manager' ? 'Manager approval' : currentWorkflow?.released ? 'Released result' : 'Sign & Release'}</Modal.Title>
+                         <div><Modal.Title className="h5 fw-bold mb-1">{intent === 'manager' ? 'Supervisor approval' : currentWorkflow?.released ? 'Released result' : 'Sign & Release'}</Modal.Title>
                               <p className="small text-muted mb-0">Review the patient, current values, and comments before authorizing this result.</p></div>
                     </Modal.Header>
                     <Modal.Body className={styles.body}>
@@ -171,7 +171,7 @@ export default function ResultReleaseWorkflowActions({ inline = false, ascension
                                    <div className={styles.approvalBody}>
                                         <dl className="small mb-3">
                                              <dt>Validation</dt><dd>{currentWorkflow?.validationCount ?? 0} / {currentWorkflow?.validationRequired ?? 1} recorded</dd>
-                                             <dt>Manager approval</dt><dd>{currentWorkflow?.managerApprovalRequired ? currentWorkflow?.managerApproved ? 'Approved' : 'Pending' : 'Not required'}</dd>
+                                             <dt>Supervisor approval</dt><dd>{currentWorkflow?.managerApprovalRequired ? currentWorkflow?.managerApproved ? 'Approved' : 'Pending' : 'Not required'}</dd>
                                              <dt>Release</dt><dd>{currentWorkflow?.released ? 'Released' : 'Not released'}</dd>
                                         </dl>
                                         {currentWorkflow?.releasedByName && <p className="small fw-semibold">Released by {currentWorkflow.releasedByName}<br />{new Date(currentWorkflow.releasedAt).toLocaleString()}</p>}
@@ -185,7 +185,7 @@ export default function ResultReleaseWorkflowActions({ inline = false, ascension
                                    </details>}
                                    {!currentWorkflow?.released && <>
                                    <Form.Group className="mb-3" controlId={`release-reason-${ascensionId}`}>
-                                        <Form.Label className="small fw-semibold">{intent === 'manager' ? 'Approval confirmation' : 'Release confirmation'}</Form.Label>
+                                        <Form.Label className="small fw-semibold">{intent === 'manager' ? 'Supervisor approval confirmation' : 'Release confirmation'}</Form.Label>
                                         <Form.Select value={reasonChoice} disabled={busy} onChange={event => setReasonChoice(event.target.value)}>
                                              {reviewReasons.map(value => <option key={value} value={value}>{value}</option>)}
                                              <option value="other">Other</option>

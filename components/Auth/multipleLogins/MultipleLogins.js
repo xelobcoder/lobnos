@@ -42,6 +42,8 @@ export default function MultipleUserLogin({ email }) {
                                         <h5 className="mx-3 text-capitalize">{item.browserInformation.device}</h5>
                                         <span>{item.browserInformation.userAgent}</span>
                                         <span className="mx-3">{item.browserInformation.platform}</span>
+                                        <span className="mx-3">IP: {item.browserInformation.ip || item.browserInformation.ipAddress || 'Unavailable'}</span>
+                                        <span className="mx-3">Approx. location: {[item.browserInformation.location?.city, item.browserInformation.location?.region, item.browserInformation.location?.country].filter(Boolean).join(', ') || 'Unavailable'}</span>
                                         <span>last login : {new Date(item.loginTime).toLocaleDateString()}{new Date(item.loginTime).toLocaleTimeString()}</span>
                                    </li>
                               )
