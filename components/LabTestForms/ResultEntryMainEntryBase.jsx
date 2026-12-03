@@ -8,7 +8,7 @@ import dynamic from 'next/dynamic';
 const MARKDOWN_EDITOR = dynamic(() => import('../accessories/markdownEditor'), { ssr: false });
 
 
-export default function ResultEntryMainEntryBase({ handlestate, handleCreateFields, rule = [], setPin, pin, handleSubmit, setComments, comments, handleComments, isPinUsed, hasDrugs, setModifiedDrugs, ascensionid, testid, isloading, isPinShared, onAmrChange, onAmrLoaded }) {
+export default function ResultEntryMainEntryBase({ handlestate, handleCreateFields, rule = [], setPin, pin, handleSubmit, setComments, comments, handleComments, isPinUsed, hasDrugs, setModifiedDrugs, ascensionid, testid, isloading, isPinShared, onAmrChange, onAmrLoaded, amrStatus, amrMounted, amrDirty, refreshAmr }) {
 	const applicationCtx = useApplication()?.settings;
 	const { pinOnResultEntry } = applicationCtx || {};
 	const isPinRequired = pinOnResultEntry == 1;
@@ -92,7 +92,12 @@ export default function ResultEntryMainEntryBase({ handlestate, handleCreateFiel
 				</table>
 			</div>
 			{hasDrugs && <ResultEntryDrugsForm ascensionid={ascensionid} testid={testid} setModifiedDrugs={setModifiedDrugs} />}
-			{hasDrugs && <AMRIsolateForm ascensionid={ascensionid} onChange={onAmrChange} onLoaded={onAmrLoaded} />}
+			{hasDrugs && amrStatus !== "enabled" && <div className="alert alert-warning mt-3" role="status">
+				{amrStatus === "disabled" ? "AMR is disabled. Existing AMR records will be preserved." : "AMR availability could not be confirmed; AMR entry is unavailable."}
+				{amrDirty && " Your unsaved AMR draft remains in this form. Re-enable AMR to save it; do not close this form."}
+				{amrStatus === "error" && <button type="button" className="btn btn-sm btn-outline-secondary ms-2" onClick={refreshAmr}>Retry</button>}
+			</div>}
+			{hasDrugs && amrMounted && <fieldset disabled={amrStatus !== "enabled" || isloading}><AMRIsolateForm key={ascensionid} ascensionid={ascensionid} onChange={onAmrChange} onLoaded={onAmrLoaded} /></fieldset>}
 			<CommentSection datafunction={setComments} getcomment={handleComments} datasource={comments} target={'comments'} value={comments.comments} />
 			<div className="d-flex flex-column flex-md-row justify-content-between mt-2">
 				{isPinUsed && (

@@ -64,6 +64,73 @@ const nodes = (tree, predicate) => tree == null || typeof tree !== 'object' ? []
     : [...(predicate(tree) ? [tree] : []), ...nodes(tree.props?.children, predicate)];
 const select = tree => nodes(tree, node => node.type === 'Select')[0];
 
+function setupMultipleExpenses(response) {
+    let cursor = 0;
+    const values = [], refs = [], effects = [];
+    const react = {
+        ...React,
+        useState(initial) {
+            const index = cursor++;
+            if (!(index in values)) values[index] = typeof initial === 'function' ? initial() : initial;
+            return [values[index], next => { values[index] = typeof next === 'function' ? next(values[index]) : next; }];
+        },
+        useRef(initial) { const index = cursor++; return refs[index] ||= { current: initial }; },
+        useCallback(callback) { cursor++; return callback; },
+        useEffect(effect) { cursor++; effects.push(effect); },
+    };
+    const file = path.join(__dirname, '..', 'app', 'billing', 'expenses', 'create-multiple-expenses', 'page.tsx');
+    const exports = {};
+    vm.runInNewContext(ts.transpileModule(readFileSync(file, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText, { exports, require(name) {
+        if (name === 'react') return react;
+        if (name === 'react/jsx-runtime') return require(name);
+        if (name === 'react-toastify') return { toast: { error() {}, success() {} } };
+        if (name === 'next/navigation') return { useSearchParams: () => ({ get: () => null }) };
+        if (name === 'next/link') return { __esModule: true, default: 'Link' };
+        if (name === 'react-select') return { __esModule: true, default: 'Select' };
+        if (name.endsWith('.module.css')) return {};
+        if (name.endsWith('Loader')) return { __esModule: true, default: 'Loader' };
+        if (name.endsWith('useApplicationContext')) return { useApplicationSettings: () => ({ applicationsettings: { user: { employeeid: 3 }, branchid: 2 } }) };
+        if (name.endsWith('customFetch')) return { customFetch: async () => [], customPost: async () => response, smallSelectStyles: {} };
+        throw new Error(`Unexpected dependency ${name}`);
+    } });
+    const render = () => { cursor = 0; return exports.default(); };
+    return { render, load: async () => { effects[2](); for (let i = 0; i < 10; i++) await Promise.resolve(); } };
+}
+
+async function submitMultipleExpenses(response) {
+    const app = setupMultipleExpenses(response);
+    app.render(); await app.load();
+    let tree = app.render();
+    const byName = name => nodes(tree, node => node.props?.name === name)[0];
+    byName('name').props.onChange({ target: { name: 'name', value: 'Reagent' } });
+    byName('amount').props.onChange({ target: { name: 'amount', value: '25' } });
+    nodes(tree, node => node.props?.['aria-label'] === 'Expense 1 merchant')[0].props.onChange({ value: 1 });
+    nodes(tree, node => node.props?.['aria-label'] === 'Expense 1 category')[0].props.onChange({ value: 7 });
+    byName('sharedDate').props.onChange({ target: { value: '2026-12-03T10:00' } });
+    byName('sharedDescription').props.onChange({ target: { value: 'Supplies' } });
+    tree = app.render();
+    await nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+    tree = app.render();
+    assert.equal(byName('name').props.value, 'Reagent');
+    assert.equal(byName('amount').props.value, 25);
+    assert.equal(byName('sharedDescription').props.value, 'Supplies');
+    return nodes(tree, node => node.props?.role === 'alert')[0].props.children[0];
+}
+
+test('multiple-expense submission exposes delegation denial and preserves entered values', async () => {
+    assert.match(await submitMultipleExpenses({ status: 'error', message: 'Expense creation authority is required' }), /Expense creation authority is required/);
+});
+
+test('multiple-expense submission does not claim failure when the server response is uncertain', async () => {
+    const message = 'The server response could not be confirmed. Retry the original operation.';
+    const feedback = await submitMultipleExpenses({ status: false, statusCode: 503, code: 'UPSTREAM_UNAVAILABLE', message });
+    assert.match(feedback, /could not be confirmed/);
+    assert.match(feedback, /Check the expense list before retrying/);
+    assert.doesNotMatch(feedback, /No expenses were submitted/);
+});
+
 test('category and merchant menus are scrollable and do not scroll the page on opening', () => {
     for (const kind of ['category', 'merchant']) {
         const app = setup(kind, Array.from({ length: 250 }, (_, i) => ({ value: String(i), label: `Option ${i}` })), async () => []);
@@ -167,8 +234,8 @@ function setupExpenseForm(editing = false) {
             customFetch: async url => url.startsWith('expense/get/category') ? [{ id: 7, category: 'Supplies' }]
                 : url.startsWith('expense/merchants') ? [{ id: 1, name: 'Initial merchant' }]
                     : url.startsWith('expenses/record/single') ? (recordCalls++, [{ name: 'Original', date: '2026-01-01 10:00', merchant: 1, category: 7, amount: 10, description: 'Original purpose' }])
-                    : { success: true, canApprove: false },
-            customPost: async (url, method, body) => { submitted = { url, method, body }; return editing ? { status: true } : { expenseId: 99 }; },
+                    : { success: true, canApprove: false, canSubmit: true },
+            customPost: async (url, method, body) => { submitted = { url, method, body }; return editing ? { status: true } : { expenseId: 99, workflowStatus: body.save_as_draft ? 'draft' : 'pending_approval' }; },
         };
         if (name.endsWith('ExpenseReceipts')) return { __esModule: true, default: 'Receipts', validateReceiptFiles: () => '' };
         if (name.endsWith('ExpenseLookupSelect')) return { __esModule: true, default: 'ExpenseLookupSelect' };
@@ -207,6 +274,25 @@ test('single expense has its actions above the form and submits selected IDs', a
     assert.equal(submitted.body.category, 7);
     assert.equal(submitted.body.merchant, '501');
     assert.equal(submitted.body.amount, 25);
+});
+
+test('saving a draft does not claim it was submitted and offers submission when delegated', async () => {
+    const app = setupExpenseForm();
+    app.render(); app.start(); await app.flush();
+    let tree = app.render();
+    for (const [id, value] of [['expense-name', 'Reagent'], ['expense-amount', '25'], ['expense-description', 'Purchase']]) {
+        nodes(tree, node => node.props?.id === id)[0].props.onChange({ target: { value } });
+    }
+    const controls = nodes(tree, node => node.type === 'ExpenseLookupSelect');
+    controls.find(node => node.props.kind === 'category').props.onChange('7');
+    controls.find(node => node.props.kind === 'merchant').props.onChange('1');
+    tree = app.render();
+    nodes(tree, node => node.type === 'button' && node.props.children === 'Save draft')[0].props.onClick({ preventDefault() {} });
+    await app.flush();
+    tree = app.render();
+    assert.equal(app.getSubmitted().body.save_as_draft, true);
+    assert.equal(nodes(tree, node => node.type === 'h2' && node.props.children === 'Draft saved').length, 1);
+    assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'Submit for approval').length, 1);
 });
 
 test('refreshing options while editing keeps the draft and the form mounted', async () => {

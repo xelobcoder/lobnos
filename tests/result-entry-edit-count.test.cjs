@@ -25,12 +25,14 @@ function mountResultForm(countRequest) {
                     return [initial, value => { states[index] = value; writes.push({ index, value }); }];
                 },
                 useEffect: effect => effects.push(effect),
-                useRef: () => ({ current: null }),
+                useRef: initial => ({ current: initial }),
+                useCallback: fn => fn,
             };
             if (name === 'react/jsx-runtime') return { jsx: () => null, jsxs: () => null };
             if (name.endsWith('useApplicationContext')) return {
                 useApplicationSettings: () => ({ applicationsettings: { settings: {} } }),
             };
+            if (name.endsWith('useAmrSetting')) return { useAmrSetting: () => ({ status: 'enabled', refresh: async () => 'enabled' }) };
             if (name.endsWith('ActionFiltering')) return {
                 getAscensionEditCountServerideS: countRequest,
                 getResultEntryDataServerSide: async () => [{ result: [{ value: 'existing' }] }, { comments: 'Existing comment' }],
@@ -53,18 +55,18 @@ test('result form never renders the pending edit-count Promise as a React 19 chi
     const request = new Promise(resolve => { resolveCount = resolve; });
     const form = mountResultForm(() => request);
     await settle();
-    assert.equal(form.states[5], 0);
+    assert.equal(form.states[6], 0);
     assert.equal(form.writes.some(({ value }) => typeof value?.then === 'function'), false);
     resolveCount(3);
     await settle();
-    assert.equal(form.states[5], 3);
+    assert.equal(form.states[6], 3);
     assert.equal(form.writes.some(({ value }) => typeof value?.then === 'function'), false);
 });
 
 test('an unavailable edit count leaves the loaded result fields intact', async () => {
     const form = mountResultForm(async () => { throw new Error('unavailable'); });
     await settle();
-    assert.equal(form.states[5], 0);
+    assert.equal(form.states[6], 0);
     assert.equal(form.states[4][0].value, 'existing');
     assert.equal(form.states[0].comments, 'Existing comment');
 });

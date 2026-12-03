@@ -44,6 +44,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
      const [loadingPayments, setLoadingPayments] = useState(false);
      const [showPaymentModal, setShowPaymentModal] = useState(false);
      const [paymentAccounts, setPaymentAccounts] = useState([]);
+     const [paymentAccountsError, setPaymentAccountsError] = useState('');
      const [paymentFeedback, setPaymentFeedback] = useState(null);
      const [paymentData, setPaymentData] = useState({
           payment_date: '',
@@ -61,6 +62,10 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
           reversalReason: ''
      });
      const [submittingReversal, setSubmittingReversal] = useState(false);
+     const [canReversePayments, setCanReversePayments] = useState(false);
+     const [reversalAuthorityError, setReversalAuthorityError] = useState('');
+     const [reversalAuthorityRevision, setReversalAuthorityRevision] = useState(0);
+     const [reversalFeedback, setReversalFeedback] = useState('');
      const [reversalReasonSelect, setReversalReasonSelect] = useState('');
      const [showReversalInfoModal, setShowReversalInfoModal] = useState(false);
      const [selectedReversalInfo, setSelectedReversalInfo] = useState(null);
@@ -72,6 +77,23 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                getInvoiceData();
           }
      }, [employeeid, branchid, payInvoiceId, payExpenseId, page, appliedFilter]);
+
+     useEffect(() => {
+          let active = true;
+          setCanReversePayments(false);
+          setReversalAuthorityError('');
+          if (!employeeid || !branchid) return () => { active = false; };
+          customFetch('accounting/authority/mine')
+               .then((response) => {
+                    const authority = response?.result || response?.data || response;
+                    if (typeof authority?.permissions?.['expense.reverse']?.allowed !== 'boolean') {
+                         throw new Error('Unable to check payment reversal authority.');
+                    }
+                    if (active) setCanReversePayments(authority?.permissions?.['expense.reverse']?.allowed === true);
+               })
+               .catch(() => { if (active) setReversalAuthorityError('Unable to check payment reversal authority. Retry the authority check.'); });
+          return () => { active = false; };
+     }, [employeeid, branchid, reversalAuthorityRevision]);
 
      const getInvoiceData = async () => {
           const token=++request.current;setLoading(true);setLoadError('');
@@ -149,6 +171,8 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
           setSelectedInvoice(invoice);
           setPaymentFeedback(null);
           setLoadingPayments(true);
+          setPaymentAccounts([]);
+          setPaymentAccountsError('Payment sources could not be loaded. Close and reopen the payment form to retry.');
           setExpenseDateDefault('');
           let expenseDateValue = invoice?.expense_date || invoice?.date || '';
 
@@ -177,7 +201,12 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                     customFetch(`expenses/payments?employeeid=${employeeid}&branchid=${branchid}&${targetExpenseId ? `expense_id=${targetExpenseId}` : `invoice_id=${invoice.id}`}`),
                     customFetch('expenses/payment-accounts?capability=pay'),
                ]);
-               setPaymentAccounts(accountsResponse?.success ? accountsResponse.data || [] : []);
+               if (accountsResponse?.success && Array.isArray(accountsResponse.data)) {
+                    setPaymentAccounts(accountsResponse.data);
+                    setPaymentAccountsError('');
+               } else {
+                    setPaymentAccountsError(accountsResponse?.message || 'Payment sources could not be loaded. Close and reopen the payment form to retry.');
+               }
                let payments = [];
                if (paymentsResponse && paymentsResponse.data && Array.isArray(paymentsResponse.data)) {
                     payments = paymentsResponse.data;
@@ -303,7 +332,10 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
      };
 
      const handleReversePaymentClick = (payment) => {
+          if (!canReversePayments || payment?.status !== 'Paid' || Number(payment?.is_reversed) === 1) return;
           setSelectedPayment(payment);
+          setReversalFeedback('');
+          setReversalReasonSelect('');
           setReversePaymentData({
                paymentId: payment.id,
                reversalReason: ''
@@ -341,29 +373,41 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
 
      const handleReversePaymentSubmit = async (e) => {
           e.preventDefault();
+          if (!canReversePayments) {
+               setReversalFeedback('You are not authorized to reverse expense payments. Ask an administrator to grant expense reversal authority for this branch.');
+               return;
+          }
           if (!reversePaymentData.paymentId) return;
+          if (String(reversePaymentData.reversalReason || '').trim().length < 3) {
+               setReversalFeedback('Select a reversal reason or enter at least 3 characters.');
+               return;
+          }
 
           setSubmittingReversal(true);
+          setReversalFeedback('');
           try {
                const payload = {
                     paymentId: parseInt(reversePaymentData.paymentId),
                     reversalReason: reversePaymentData.reversalReason || undefined
                };
 
-               const response = await customPost(`expenses/payment/reverse?employeeid=${employeeid}&branchid=${branchid}`, "POST", payload);
+               const response = await customPost(`expenses/payment/reverse?branchid=${branchid}`, "POST", payload);
 
                if (response && response.status === 'success' && response.data && response.data.success) {
                     alert('Payment reversed successfully!');
                     setShowReversePaymentModal(false);
                     setReversePaymentData({ paymentId: '', reversalReason: '' });
                     setSelectedPayment(null);
-                    window.location.reload();
+                    setReversalFeedback('');
+                    await getInvoiceData();
+                    if (selectedInvoice) await handleViewInvoice(selectedInvoice);
                } else {
-                    throw new Error(response?.message || 'Payment reversal failed');
+                    setReversalFeedback(response?.code === 'UPSTREAM_UNAVAILABLE'
+                         ? 'The reversal response could not be confirmed. Refresh the payment history before retrying.'
+                         : response?.message || response?.error?.message || 'Payment reversal failed. Check the payment history before retrying.');
                }
           } catch (error) {
-               console.error('Error reversing payment:', error);
-               alert(`Failed to reverse payment: ${error.message}`);
+               setReversalFeedback('The reversal response could not be confirmed. Refresh the payment history before retrying.');
           } finally {
                setSubmittingReversal(false);
           }
@@ -380,6 +424,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Invoice register</h2><p>Filter by invoice date and status to find the records you need.</p></div></div>
                <form className={styles.filters} onSubmit={event=>{event.preventDefault();handleSearch();}}><label htmlFor="invoice-from">From date<input id="invoice-from" name="from" type="date" className="form-control" value={localFilter.from} onChange={handleInputChange}/></label><label htmlFor="invoice-to">To date<input id="invoice-to" name="to" type="date" min={localFilter.from||undefined} className="form-control" value={localFilter.to} onChange={handleInputChange}/></label><label htmlFor="invoice-status">Invoice status<select id="invoice-status" className="form-select" value={localFilter.status} onChange={handleStatusChange}><option value="">All statuses</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Paid">Paid</option><option value="Rejected">Rejected</option></select></label><Button type="submit" variant="primary" disabled={loading}><RiSearchLine size={16} aria-hidden="true"/> Apply filters</Button><Button type="button" variant="outline-secondary" disabled={loading} onClick={handleClear}>Reset</Button></form>
                {loadError&&<div role="alert" className="alert alert-danger">{loadError}<button type="button" className="btn btn-link" onClick={getInvoiceData}>Retry</button></div>}
+               {reversalAuthorityError&&<div role="alert" className="alert alert-warning">{reversalAuthorityError}<button type="button" className="btn btn-link" onClick={()=>setReversalAuthorityRevision(value=>value+1)}>Retry</button></div>}
                {paymentFeedback&&!showPaymentModal&&<div role="status" className={'alert alert-'+paymentFeedback.type}>{paymentFeedback.message}</div>}
                {loading?<div className={styles.empty} role="status"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading invoices…</div>:!loadError&&<><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Invoice / merchant</th><th>Invoice date</th><th>Due date</th><th className={styles.numeric}>Amount</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead><tbody>{invoices.map(invoice=><tr key={invoice.id}><td><button type="button" className={styles.invoiceLink} onClick={()=>handleViewInvoice(invoice)}>{invoice.invoice_number}</button><small>{invoice.merchant_name||'Merchant not recorded'}</small><span className={styles.expenseCount}>{invoice.expense_count||0} expense{Number(invoice.expense_count)===1?'':'s'}</span></td><td>{formatDate(invoice.invoice_date)}</td><td>{formatDate(invoice.due_date)}</td><td className={styles.numeric}><strong>{currencyFormatter.format(Number(invoice.total_amount||0))}</strong>{Number(invoice.tax_amount)>0&&<small>Tax {currencyFormatter.format(Number(invoice.tax_amount))}</small>}</td><td><span className={styles.badge} data-tone={invoice.status==='Paid'?'success':invoice.status==='Rejected'?'danger':'warning'}>{invoice.status||'Pending'}</span></td><td><span className={styles.badge} data-tone={Number(invoice.is_reversed)===1?'danger':invoice.final_payment_status==='Paid'?'success':'neutral'}>{Number(invoice.is_reversed)===1?'Reversed':invoice.final_payment_status||'Not recorded'}</span>{Number(invoice.is_reversed)===1&&<button type="button" className={styles.historyLink} onClick={()=>{setSelectedReversalInfo(invoice);setShowReversalInfoModal(true);}}>Reversal details</button>}</td><td><div className={styles.rowActions}><Button variant="outline-secondary" size="sm" onClick={()=>handleViewInvoice(invoice)}><RiEyeLine size={15} aria-hidden="true"/> Details</Button>{invoice.status!=='Paid'&&invoice.status!=='Rejected'&&<Button variant="outline-primary" size="sm" onClick={()=>handleMakePayment(invoice)}><RiMoneyDollarBoxLine size={15} aria-hidden="true"/> Record payment</Button>}</div></td></tr>)}</tbody></table></div>{!invoices.length&&<div className={styles.empty}><RiInboxArchiveLine size={32} aria-hidden="true"/><h3>No invoices found</h3><p>Try another date range or reset the filters.</p><Button variant="outline-primary" onClick={handleClear}>Reset filters</Button></div>}<footer className={styles.pagination}><span>{total?((page-1)*10+1):0}–{Math.min(page*10,total)} of {total} invoices</span><div><Button variant="outline-secondary" size="sm" disabled={page===1} onClick={()=>setPage(page-1)}>Previous</Button><span>Page {page}</span><Button variant="outline-secondary" size="sm" disabled={page*10>=total} onClick={()=>setPage(page+1)}>Next</Button></div></footer></>}
                </section>
@@ -507,7 +552,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                                                       <th>Amount</th>
                                                                       <th>Method</th>
                                                                       <th>Status</th>
-                                                                      {selectedInvoice.is_reversed === 0 && <th>Actions</th>}
+                                                                      {canReversePayments && <th>Actions</th>}
                                                                  </tr>
                                                             </thead>
                                                             <tbody>
@@ -521,15 +566,13 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                                                                      {payment.status}
                                                                                 </span>
                                                                            </td>
-                                                                           {selectedInvoice.is_reversed === 0 && (
+                                                                           {canReversePayments && (
                                                                                 <td>
-                                                                                     <button
-                                                                                          type="button"
-                                                                                          className="btn btn-sm btn-outline-danger"
-                                                                                          onClick={() => handleReversePaymentClick(payment)}
-                                                                                     >
-                                                                                          Reverse
-                                                                                     </button>
+                                                                                     {payment.status === 'Paid' && Number(payment.is_reversed) !== 1 && <button
+                                                                                               type="button"
+                                                                                               className="btn btn-sm btn-outline-danger"
+                                                                                               onClick={() => handleReversePaymentClick(payment)}
+                                                                                          >Reverse</button>}
                                                                                 </td>
                                                                            )}
                                                                       </tr>
@@ -610,7 +653,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                                                  <th>Amount</th>
                                                                  <th>Method</th>
                                                                  <th>Status</th>
-                                                                 <th>Actions</th>
+                                                                 {canReversePayments && <th>Actions</th>}
                                                             </tr>
                                                        </thead>
                                                        <tbody>
@@ -624,15 +667,13 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                                                                 {payment.status}
                                                                            </span>
                                                                       </td>
-                                                                      <td>
-                                                                           <button
+                                                                      {canReversePayments && <td>
+                                                                           {payment.status === 'Paid' && Number(payment.is_reversed) !== 1 && <button
                                                                                 type="button"
                                                                                 className="btn btn-sm btn-outline-danger"
                                                                                 onClick={() => handleReversePaymentClick(payment)}
-                                                                           >
-                                                                                Reverse
-                                                                           </button>
-                                                                      </td>
+                                                                           >Reverse</button>}
+                                                                      </td>}
                                                                  </tr>
                                                             ))}
                                                        </tbody>
@@ -663,7 +704,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                                   </div>
                                                   <div className="form-text">Defaults to the date the expense was made. Change it to the actual payment date when different.</div>
                                              </div>
-                                             {paymentAccounts.length === 0 && <div className="alert alert-warning"><strong>You do not have payment access to any active payment account.</strong><div className="mt-2">An administrator must assign this user <strong>Can pay</strong> on a payment source, and grant <strong>Pay expenses</strong> authority with an amount ceiling.</div><div className="d-flex flex-wrap gap-2 mt-3"><Link className="btn btn-sm btn-outline-primary" href="/accounting/payment-accounts">Manage payment accounts</Link><Link className="btn btn-sm btn-outline-secondary" href="/accounting/delegations">Manage delegated authority</Link></div></div>}
+                                             {paymentAccountsError ? <div className="alert alert-danger" role="alert">{paymentAccountsError}</div> : paymentAccounts.length === 0 && <div className="alert alert-warning"><strong>You do not have payment access to any active payment account.</strong><div className="mt-2">An administrator must assign this user <strong>Can pay</strong> on a payment source, and grant <strong>Pay expenses</strong> authority for the expense branch and amount.</div><div className="d-flex flex-wrap gap-2 mt-3"><Link className="btn btn-sm btn-outline-primary" href="/accounting/payment-accounts">Manage payment accounts</Link><Link className="btn btn-sm btn-outline-secondary" href="/accounting/delegations">Manage delegated authority</Link></div></div>}
                                              <div className="mb-3">
                                                   <label className="form-label">Amount (GHS)</label>
                                                   <input
@@ -729,11 +770,12 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                </Modal>
 
                {/* Reverse Payment Modal */}
-               <Modal fullscreen="sm-down" scrollable data-expense-dialog="true" className={styles.dialog} show={showReversePaymentModal} onHide={() => { setShowReversePaymentModal(false); setSelectedPayment(null); setReversePaymentData({ paymentId: '', reversalReason: '' }); }} size="md">
+               <Modal fullscreen="sm-down" scrollable data-expense-dialog="true" className={styles.dialog} show={showReversePaymentModal} onHide={() => { setShowReversePaymentModal(false); setSelectedPayment(null); setReversePaymentData({ paymentId: '', reversalReason: '' }); setReversalFeedback(''); }} size="md">
                     <Modal.Header closeButton>
                          <Modal.Title>Reverse Payment</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
+                         {reversalFeedback && <div className="alert alert-danger" role="alert">{reversalFeedback}</div>}
                          {selectedPayment && (
                               <form onSubmit={handleReversePaymentSubmit}>
                                    <div className="alert alert-warning" role="alert">
@@ -771,7 +813,7 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                                    </div>
 
                                    <div className="mb-3">
-                                        <label htmlFor="reversal-reason-select" className="form-label">Reversal Reason <small className="text-muted">(Optional)</small></label>
+                                        <label htmlFor="reversal-reason-select" className="form-label">Reversal Reason <span className="text-danger">(Required)</span></label>
                                         <select
                                              id="reversal-reason-select"
                                              className="form-select"
@@ -830,13 +872,13 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                          )}
                     </Modal.Body>
                     <Modal.Footer>
-                         <Button variant="secondary" onClick={() => { setShowReversePaymentModal(false); setSelectedPayment(null); setReversePaymentData({ paymentId: '', reversalReason: '' }); }}>
+                         <Button variant="secondary" onClick={() => { setShowReversePaymentModal(false); setSelectedPayment(null); setReversePaymentData({ paymentId: '', reversalReason: '' }); setReversalFeedback(''); }}>
                               Cancel
                          </Button>
                          <Button
                               variant="danger"
                               onClick={handleReversePaymentSubmit}
-                              disabled={submittingReversal}
+                              disabled={submittingReversal || !canReversePayments || String(reversePaymentData.reversalReason || '').trim().length < 3}
                          >
                               {submittingReversal ? (
                                    <>

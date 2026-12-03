@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { customPost, handleComments, validatePin } from "../Auth/customFetch";
 import Indicator from "../accessories/Reports/indicator";
 import { toast } from 'react-toastify';
@@ -14,6 +14,7 @@ import ResultEntryWorkflowSummary from "./ResultEntryWorkflowSummary";
 import { createResultSaveSession } from "../../lib/resultSaveSession";
 import ManualParameterRerun from "./ManualParameterRerun";
 import { roleAllowed } from "../Auth/roles";
+import { useAmrSetting } from "../Auth/useAmrSetting";
 
 
 
@@ -21,6 +22,7 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 	const { testid, test, patientid, billingid, employeeid, ascensionid, resultEntryStart, resultEntryEnd, globalPin } = clientdata;
 	const applicationSettings = useApplicationSettings().applicationsettings || {};
 	const { result, settings, user } = applicationSettings;
+	const { status: amrStatus, refresh: refreshAmr } = useAmrSetting(applicationSettings.tenantId);
 	const [comments, setComments] = useState({ comments: '' });
 	const [testname, setTestname] = useState("");
 	const [resultEntered, setResultEntered] = useState(false);
@@ -32,6 +34,18 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 	const [modifiedDrugs, setModifiedDrugs] = useState([]);
 	const [amrIsolates, setAmrIsolates] = useState([]);
 	const [amrLoaded, setAmrLoaded] = useState(false);
+	const [amrDirty, setAmrDirty] = useState(false);
+	const amrBaseline = useRef("[]");
+	const editorRef = useRef(null);
+	const amrMounted = useRef({ ascensionid, mounted: false });
+	if (amrMounted.current.ascensionid !== ascensionid) amrMounted.current = { ascensionid, mounted: false };
+	if (amrStatus === "enabled") amrMounted.current.mounted = true;
+	const handleAmrChange = useCallback((isolates, loaded = false) => {
+		const serialized = JSON.stringify(isolates);
+		if (loaded) amrBaseline.current = serialized;
+		setAmrIsolates(isolates);
+		setAmrDirty(serialized !== amrBaseline.current);
+	}, []);
 	const dropdownRef = useRef(null);
 	const [isSaving, setIsSaving] = useState(false);
 	const saveSession = useRef(null);
@@ -144,9 +158,17 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 		setIsSaving(true);
         setSaveFeedback({tone:"info", message:"Saving results…"});
 		try {
-			if (hasDrugs && !amrLoaded) {
+			const currentAmr = hasDrugs ? await refreshAmr() : "disabled";
+			// Unchanged or unavailable AMR is omitted, never replaced with an empty
+			// or partially loaded list. Legacy drug results can still be saved.
+			const includeAmr = hasDrugs && currentAmr === "enabled" && amrDirty;
+			if (includeAmr && !amrLoaded) {
 				setSaveFeedback({tone:"danger",message:"Wait for the isolate susceptibility data to finish loading before saving."});
 				toast.error("AMR data has not finished loading");
+				return;
+			}
+			if (hasDrugs && !includeAmr && amrDirty && !window.confirm("AMR is disabled or unavailable. Your unsaved AMR draft will NOT be saved, but remains in this form. Save the other results only?")) {
+				setSaveFeedback({tone:"warning", message:"Save cancelled. Your AMR draft remains unsaved in this form."});
 				return;
 			}
 			const pinOnResultEntry = settings?.pinOnResultEntry;
@@ -184,25 +206,33 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 				testid,
 				hasDrugs,
 				drugs: hasDrugs ? selectedDrugs : [],
-				...(hasDrugs ? { amrIsolates } : {}),
+				...(includeAmr ? { amrIsolates } : {}),
 			};
 
 			if (data.employeeid && data.csvid && data.fields.length > 0) {
 				const response = await customPost("result/entry/customtest", "POST", saveSession.current.identify(data));
 				const { message, statusCode, status } = response;
 				if (status === "success" && statusCode === 200) {
+					if (includeAmr) { amrBaseline.current = JSON.stringify(amrIsolates); setAmrDirty(false); }
 					setRequiresRevalidation(response.requires_revalidation === true);
-                    setSaveFeedback({tone:"success",message:response.requires_revalidation ? "Saved. Previous approvals were cleared; validate the updated result again." : "Results saved. Continue to validation when ready."});
+                    setSaveFeedback(amrDirty && !includeAmr ? {tone:"warning",message:"Other results saved. Your AMR draft remains unsaved; re-enable AMR and save it before validation or closing this form."} : {tone:"success",message:response.requires_revalidation ? "Saved. Previous approvals were cleared; validate the updated result again." : "Results saved. Continue to validation when ready."});
                     setWorkflowRevision(value=>value+1);
                     void getAscensionEditCount();
 					toast.success(message, { autoClose: response.requires_revalidation ? 5000 : 500 });
-					if (typeof onSaved === "function") onSaved();
+					if (!(amrDirty && !includeAmr) && typeof onSaved === "function") onSaved();
 					void refreshPersistedReport().catch(() => {});
 					// A delayed retry may refer to a revision superseded by another editor.
-					if (!response.replayed) setShowValidationModal(true);
+					if (!response.replayed && !(amrDirty && !includeAmr)) setShowValidationModal(true);
 				} else {
-					setSaveFeedback({tone:"danger",message:message || "Results could not be saved."});
-                    toast.error(message, { autoClose: 2000 });
+					if (includeAmr && response.code === "AMR_DISABLED") {
+						void refreshAmr();
+						const conflict = "AMR may have been disabled while saving. No results were saved. Your AMR draft remains here; check the setting and retry.";
+						setSaveFeedback({tone:"danger", message:conflict});
+						toast.error(conflict);
+					} else {
+						setSaveFeedback({tone:"danger",message:message || "Results could not be saved."});
+						toast.error(message || "Results could not be saved.", { autoClose: 2000 });
+					}
 				}
 			} else {
                 setSaveFeedback({tone:"danger",message:"The patient, test or result fields are missing. Reload this request before saving."});
@@ -239,7 +269,31 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 	useEffect(() => {
 		setAmrIsolates([]);
 		setAmrLoaded(!hasDrugs);
+		setAmrDirty(false);
+		amrBaseline.current = "[]";
 	}, [ascensionid, hasDrugs]);
+
+	useEffect(() => {
+		if (!amrDirty) return;
+		const warn = event => { event.preventDefault(); event.returnValue = ""; };
+		// Workspace selection buttons and client-side links can unmount this editor
+		// without firing beforeunload. Ask before interacting outside the draft.
+		const guardWorkspace = event => {
+			const target = event.target;
+			if (!(target instanceof Element) || editorRef.current?.contains(target)) return;
+			if (!target.closest("a, button, input, select")) return;
+			if (!window.confirm("This result has an unsaved AMR draft. Continuing may discard it or validate only the saved data. Continue?")) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		};
+		window.addEventListener("beforeunload", warn);
+		document.addEventListener("click", guardWorkspace, true);
+		return () => {
+			window.removeEventListener("beforeunload", warn);
+			document.removeEventListener("click", guardWorkspace, true);
+		};
+	}, [amrDirty]);
 
 	if (isloading) return <Loader />;
     if (loadError) return <div className="alert alert-danger" role="alert">{loadError}</div>;
@@ -269,7 +323,7 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 	const authorizedForManualRerun = roleAllowed(user?.role, ["admin", "manager", "scientist"]);
 
 	return (
-		<div>
+		<div ref={editorRef}>
 			<section className="card border-0 mx-auto my-4" style={{ backgroundColor: 'var(--theme-card-bg)' }}>
 				<div style={{ backgroundColor: 'var(--bs-tertiary-bg)', borderTopLeftRadius: '1rem', borderTopRightRadius: '1rem', borderBottom: '1px solid var(--bs-border-color)', fontSize: '1rem' }} className="card-header d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 fw-bold">
 					<div className="btn-group mb-2 mb-md-0 align-items-center" role="group" aria-label="result form entry label ">
@@ -326,7 +380,7 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 							({resultDeliveryPreference.requested_mode_detail || ""})
 						</span>
 					</div>
-                    <div className="px-3 pt-3"><ResultEntryWorkflowSummary ascensionid={ascensionid} refreshKey={workflowRevision} testName={testname} blocked={isSaving || saveFeedback?.tone === "warning" || saveFeedback?.tone === "danger"} onValidate={() => setShowValidationModal(true)} />
+                    <div className="px-3 pt-3"><ResultEntryWorkflowSummary ascensionid={ascensionid} refreshKey={workflowRevision} testName={testname} blocked={isSaving || amrDirty || saveFeedback?.tone === "warning" || saveFeedback?.tone === "danger"} onValidate={() => setShowValidationModal(true)} />
                         {(resultEntryStart || resultEntryEnd) && <p className="small text-body-secondary mt-2 mb-0">{resultEntryStart && `Entry started: ${moment(resultEntryStart).format('DD MMM YYYY, HH:mm')}`}{resultEntryStart && resultEntryEnd && ' · '}{resultEntryEnd && `Saved: ${moment(resultEntryEnd).format('DD MMM YYYY, HH:mm')}`}</p>}
                     </div>
 					<div onChangeCapture={() => setSaveFeedback({tone:"warning",message:"Unsaved changes"})} className="rounded-4 mx-3 my-3" style={{ backgroundColor: 'var(--theme-card-bg)' }}>
@@ -342,8 +396,12 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 							setPin={isPinShared ? () => { } : setPin}
 							ascensionid={ascensionid}
 							setModifiedDrugs={setModifiedDrugs}
-							onAmrChange={setAmrIsolates}
+							onAmrChange={handleAmrChange}
 							onAmrLoaded={setAmrLoaded}
+							amrStatus={amrStatus}
+							amrMounted={amrMounted.current.mounted}
+							amrDirty={amrDirty}
+							refreshAmr={refreshAmr}
 							isPinUsed={result.isPinOnResultEntry}
 							isPinShared={isPinShared}
 							handleSubmit={handleSubmit}

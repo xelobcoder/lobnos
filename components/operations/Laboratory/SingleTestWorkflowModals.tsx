@@ -499,10 +499,10 @@ export function SingleTestProcessingWorkflowModal({
 /** Share the review/revision snapshot with every other result validation entry point. */
 export function SingleTestResultValidationWorkflowModal({show,onHide,onSuccess,test}:WorkflowBaseProps & {test:TestContext}) {
   const selected={...test,id:test.testid,name:test.testname};
-  return <ValidationModal show={show} selectedAscension={selected} isBulk={false} onClose={(validated?:number|number[])=>{if((typeof validated==='number'||Array.isArray(validated)&&validated.length>0)&&onSuccess)onSuccess();onHide();}}/>;
+  return show ? <ValidationModal show selectedAscension={selected} isBulk={false} onClose={(validated?:number|number[])=>{if((typeof validated==='number'||Array.isArray(validated)&&validated.length>0)&&onSuccess)onSuccess();onHide();}}/> : null;
 }
 
 export function BulkResultValidationWorkflowModal({show,onHide,onSuccess,tests,billingid,patientid}:WorkflowBaseProps & {tests:Array<{ascensionid:number;testid:number;testname:string}>;billingid:number;patientid:string}) {
   const selected=tests.map(test=>({...test,id:test.testid,name:test.testname,billingid,patientid}));
-  return <ValidationModal show={show} selectedAscension={selected} isBulk onClose={(validated?:number|number[])=>{if((typeof validated==='number'||Array.isArray(validated)&&validated.length>0)&&onSuccess)onSuccess();onHide();}}/>;
+  return show ? <ValidationModal show selectedAscension={selected} isBulk onClose={(validated?:number|number[])=>{if((typeof validated==='number'||Array.isArray(validated)&&validated.length>0)&&onSuccess)onSuccess();onHide();}}/> : null;
 }

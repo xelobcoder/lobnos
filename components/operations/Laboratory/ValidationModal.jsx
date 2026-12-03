@@ -15,8 +15,10 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
      const [staff, setStaff] = useState([]);
      const [snapshots, setSnapshots] = useState({});
      const [snapshotsReady, setSnapshotsReady] = useState(false);
+     const [snapshotSelectionKey, setSnapshotSelectionKey] = useState(null);
      const [reviewKey,setReviewKey]=useState(0);
      const [snapshotError, setSnapshotError] = useState('');
+     const [snapshotErrorKey, setSnapshotErrorKey] = useState(null);
      const snapshotRequest = useRef(0);
      const [pinValue, setPin] = useState('');
      const [successfulValidation, setSuccessfulValidation] = useState(null);
@@ -26,24 +28,28 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
      const ascensions = Array.isArray(selectedAscension) ? selectedAscension : [selectedAscension];
      const { settings } = useApplicationSettings().applicationsettings;
      const pinOnResultValidation = settings?.pinOnResultValidation == 1 ? true : false;
+     const selectionKey = JSON.stringify([employeeid, isBulk, ascensions.map(item => item?.ascensionid)]);
+     const reviewReady = show && snapshotsReady && snapshotSelectionKey === selectionKey &&
+          ascensions.length > 0 && ascensions.every(asc => asc?.ascensionid != null && snapshots[asc.ascensionid]);
+     const currentSnapshotError = snapshotErrorKey === selectionKey ? snapshotError : '';
 
 
      // Auto-approve when PIN is not required and user checks the approve toggle
      useEffect(() => {
-          if (!pinOnResultValidation && isApproved && !isBulk) {
+          if (reviewReady && !pinOnResultValidation && isApproved && !isBulk) {
                const alreadyApproved = staff.some(s => s.employeeid === employeeid);
                if (!alreadyApproved) {
                     setStaff([...staff, { username: selectedAscension.fullname, employeeid, ascensionid: selectedAscension.ascensionid }]);
                     setIsPinValidated(true);
                }
           }
-     }, [isApproved, pinOnResultValidation, isBulk]);
+     }, [isApproved, pinOnResultValidation, isBulk, reviewReady]);
 
 
      const paymentBlocked = Object.values(snapshots).some(snapshot => snapshot.payment_allowed === false);
      const disableButton = () => {
           if (paymentBlocked) return true;
-          if (!snapshotsReady || validatingSpinner) return true;
+          if (!reviewReady || validatingSpinner) return true;
           if (pinOnResultValidation) {
                return isBulk ? !isApproved || !pinValue : !isPinValidated
           }
@@ -51,11 +57,12 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
           return isBulk ? !isApproved : !(isApproved && staff.some(s => s.employeeid === employeeid));
      }
 
-     const selectionKey = ascensions.map(item => item?.ascensionid).join(',');
      async function getInitData() {
           const request = ++snapshotRequest.current;
-          setSnapshotsReady(false); setSnapshotError(''); setIsApproved(false); setIsPinValidated(false); setPin(''); setStaff([]);
+          setSnapshotsReady(false); setSnapshotError(''); setSnapshotErrorKey(selectionKey); setIsApproved(false); setIsPinValidated(false); setPin(''); setStaff([]);
           try {
+               if (!ascensions.length || ascensions.some(asc => !Number.isSafeInteger(Number(asc?.ascensionid)) || Number(asc.ascensionid) <= 0))
+                    throw new Error('Select valid tests before loading the review.');
                const [nextSettings, details] = await Promise.all([
                     getResultEntrySettings(employeeid),
                     Promise.all(ascensions.map(asc => customFetch(`test/approval/get/staffQualifiedToValidationResult?ascensionid=${asc.ascensionid}`))),
@@ -75,6 +82,7 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
                }
                setResultSettings(nextSettings);
                setSnapshots(Object.fromEntries(ascensions.map((asc, index) => [asc.ascensionid, details[index]])));
+               setSnapshotSelectionKey(selectionKey);
                if (!isBulk) setStaff(details[0].staff);
                setReviewKey(request);
                setSnapshotsReady(true);
@@ -129,7 +137,7 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
      }
 
      const handleSaveValue = async () => {
-          if (validatingSpinner || !snapshotsReady || paymentBlocked) return;
+          if (validatingSpinner || !reviewReady || paymentBlocked) return;
           if (isBulk && Array.isArray(ascensions) && ascensions.length > 0) {
                try {
                     setValidatingSpinner(true);
@@ -198,10 +206,10 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
                     <Modal.Body className={styles.body}>
                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                               <span className="small fw-semibold text-muted">Current revision review{isBulk ? ` - ${ascensions.length} selected tests` : ''}</span>
-                              <Button variant="outline-secondary" size="sm" disabled={validatingSpinner || (!snapshotsReady && !snapshotError)} onClick={getInitData}>Reload latest results</Button>
+                              <Button variant="outline-secondary" size="sm" disabled={validatingSpinner || (!reviewReady && !currentSnapshotError)} onClick={getInitData}>Reload latest results</Button>
                          </div>
-                         {snapshotError && <div role="alert" className="alert alert-danger mb-3"><strong>Unable to load this review.</strong><div>{snapshotError}</div><div className="small mt-1">Reload latest results before approving.</div></div>}
-                         {!snapshotsReady ? <div role="status" className="text-center py-5"><Spinner as="span" size="sm" aria-hidden="true" /> <span className="ms-2">{snapshotError ? 'Approval is unavailable until the review loads.' : 'Loading current result revisions...'}</span></div> : <>
+                         {currentSnapshotError && <div role="alert" className="alert alert-danger mb-3"><strong>Unable to load this review.</strong><div>{currentSnapshotError}</div><div className="small mt-1">Reload latest results before approving.</div></div>}
+                         {!reviewReady ? <div role="status" className="text-center py-5"><Spinner as="span" size="sm" aria-hidden="true" /> <span className="ms-2">{currentSnapshotError ? 'Approval is unavailable until the review loads.' : 'Loading current result revisions...'}</span></div> : <>
                          {Object.values(snapshots).some(item => item.requires_revalidation) && <div role="alert" className="alert alert-warning mb-3"><strong>Updated result - revalidation required</strong><div className="small mt-1">These values changed after validation. Review them again; previous approvals do not apply to this revision.</div></div>}
                          <div className={styles.layout}>
                               <div className="d-grid gap-3">

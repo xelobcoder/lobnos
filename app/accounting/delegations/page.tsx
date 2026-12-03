@@ -49,15 +49,15 @@ const PERMISSION_LABELS: Record<string, string> = {
 };
 
 const PERMISSION_DESCRIPTIONS: Record<string, string> = {
-     "expense.create": "Create new expense records.",
+     "expense.create": "Create expenses as drafts or submit new expenses directly for approval.",
      "expense.view": "View expense records and their details.",
      "expense.edit": "Update existing expense information.",
-     "expense.submit": "Submit expenses into the approval workflow.",
+     "expense.submit": "Submit existing draft expenses into the approval workflow. Creating or editing an expense may also submit it.",
      "expense.approve": "Approve expenses; amount limits may apply.",
      "expense.reject": "Reject expenses submitted for approval.",
      "expense.pay": "Pay expenses within the selected branch and amount limits.",
-     "expense.cancel": "Cancel an expense record.",
-     "expense.reverse": "Reverse a previously recorded expense transaction.",
+     "expense.cancel": "Cancel an unapproved, unlinked draft, pending or rejected expense with an audit reason.",
+     "expense.reverse": "Reverse eligible expense payments in the selected branch. Payroll and supplier payments use their own workflows.",
      "expense.override_approval": "Override configured expense approval controls.",
      "expense.override_sod": "Override expense approval and payment separation-of-duties controls.",
      "expense.view_audit": "Review the expense audit history.",
@@ -85,6 +85,7 @@ const AMOUNT_BOUND = [
 
 const BRANCH_SCOPED = [
      "expense.pay",
+     "expense.reverse",
      "expense.override_approval",
      "expense.override_sod",
      "accounting.daily_close.submit",

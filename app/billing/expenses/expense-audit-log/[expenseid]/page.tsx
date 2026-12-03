@@ -66,7 +66,7 @@ export default function ExpenseAuditPage() {
   const expense = history?.expense;
   const paid = history?.payments.reduce((sum, payment) =>
     payment.status.toLowerCase() === 'paid' && !Number(payment.is_reversed) ? sum + Number(payment.amount) : sum, 0);
-  const status = expense && (Number(expense.approved) === 1
+  const status = expense && (expense.workflow_status === 'cancelled' ? 'Cancelled' : Number(expense.approved) === 1
     ? (Number(paid) >= Number(expense.amount) ? 'Paid' : Number(paid) > 0 ? 'Partially paid' : 'Approved')
     : Number(expense.approved) === 2 ? 'Rejected' : expense.workflow_status === 'draft' ? 'Draft' : 'Awaiting approval');
 

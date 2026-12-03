@@ -116,6 +116,7 @@ function renderLayout(preference, actions = [], options = {}) {
                 },
             },
         }) };
+        if (name.endsWith('useAmrSetting')) return { useAmrSetting: () => ({ status: options.amrStatus || 'enabled', refresh: async () => {} }) };
         if (name.endsWith('crmLinks')) return {MarketerLinks: []};
         if (name.endsWith('roleNavigationPolicy')) return compile('lib/roleNavigationPolicy.ts', mocks);
         if (name.endsWith('RoleSidebars')) return compile('components/Layout/links/RoleSidebars.tsx', mocks);
@@ -235,6 +236,21 @@ test('all presentations retain role and module filtering', () => {
         const html = renderLayout(preference, [], { links, deniedPaths: ['/disabled'] });
         assert.match(html, />Allowed<\/span>/);
         assert.doesNotMatch(html, /Restricted|Disabled/);
+    }
+});
+
+test('AMR navigation follows the confirmed availability in each layout', () => {
+    const links = [{ title: 'Laboratory', link: '', children: [
+        { title: 'AMR surveillance', link: '/operations/laboratory/amr' },
+        { title: 'Other laboratory work', link: '/operations/laboratory/workbench' },
+    ] }];
+    for (const preference of ['classic', 'zoho', 'claude', 'ribbon', 'slack', 'portal']) {
+        const actions = preference === 'classic' || preference === 'ribbon' ? [] : ['Laboratory'];
+        const visible = renderLayout(preference, actions, { links, amrStatus: 'enabled' });
+        const hidden = renderLayout(preference, actions, { links, amrStatus: 'disabled' });
+        assert.match(visible, /AMR surveillance/);
+        assert.doesNotMatch(hidden, /AMR surveillance/);
+        assert.match(hidden, /Other laboratory work/);
     }
 });
 

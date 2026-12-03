@@ -6,6 +6,7 @@ import { customFetch, customPost, getResultEntrySettings, ResultEntrydefaultData
 import { toast } from 'react-toastify';
 import Link from 'next/link';
 import { useApplicationSettings } from '../../../../components/Auth/useApplicationContext';
+import AmrSettings from '../../../../components/settings/applicationsettings/AmrSettings';
 import {
     RiUserAddLine, RiDeleteBin6Line, RiSave3Line, RiShieldCheckLine
 } from '@remixicon/react';
@@ -217,6 +218,7 @@ const ResultSettingsForm = () => {
                 </Button>
             </div>
 
+            <AmrSettings role={user?.role} tenantId={tenantId} />
             {saveError&&<div role="alert" className="alert alert-danger">{saveError}</div>}{notice&&<div role="status" className="alert alert-success">{notice}</div>}
             <fieldset disabled={saving}><Tab.Container defaultActiveKey="validation">
                 <Nav variant="tabs" className="border-bottom-0 px-3">

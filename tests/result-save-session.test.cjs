@@ -55,9 +55,9 @@ test('laboratory editor double click during PIN and network failure sends one re
                 useState(initial) {
                     const index = stateIndex++;
                     const value = index === 3 ? false : index === 4 ? [{ fieldid: 10, name: 'Synthetic parameter', value: '7' }] : initial;
-                    return [value, next => { if (index === 10) modalStates.push(next); }];
+                    return [value, next => { if (index === 14) modalStates.push(next); }];
                 },
-                useRef: () => ({ current: null }), useEffect() {},
+                useRef: initial => ({ current: initial }), useEffect() {}, useCallback: fn => fn,
             };
             if (name === 'react/jsx-runtime') return { jsx: (_type, props) => {
                 if (props?.handleSubmit) submit = props.handleSubmit;
@@ -68,6 +68,8 @@ test('laboratory editor double click during PIN and network failure sends one re
             if (name.endsWith('useApplicationContext')) return {
                 useApplicationSettings: () => ({ applicationsettings: { result: {}, settings: { pinOnResultEntry: 1 } } }),
             };
+            if (name.endsWith('useAmrSetting')) return { useAmrSetting: () => ({ status: 'enabled', refresh: async () => 'enabled' }) };
+            if (name.endsWith('roles')) return { roleAllowed: () => false };
             if (name.endsWith('resultSaveSession')) return {
                 createResultSaveSession: () => exportsObject.createResultSaveSession(() => `synthetic-editor-${++sequence}`),
             };

@@ -13,7 +13,7 @@ const text = tree => tree == null || typeof tree === "boolean" ? "" : typeof tre
     : Array.isArray(tree) ? tree.map(text).join("") : text(tree.props?.children);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ pin = false, bulk = false, error = false, finalized = false, settingsUnavailable = false, drugDetails = {} } = {}) {
+function harness({ pin = false, bulk = false, error = false, finalized = false, settingsUnavailable = false, drugDetails = {}, fetchReview } = {}) {
     let cursor = 0;
     const states = [], effects = [], deps = [], writes = [], closes = [];
     const react = {
@@ -37,6 +37,7 @@ function harness({ pin = false, bulk = false, error = false, finalized = false, 
         customFetch: async url => {
             if (error) throw new Error("Current review unavailable");
             const id = Number(new URLSearchParams(url.split("?")[1]).get("ascensionid"));
+            if (fetchReview) await fetchReview(id);
             return { staff: [{ employeeid: 2, username: "Recorded reviewer" }], approval_revision: 4, requires_revalidation: true, hasDrugs: false, drugResults: [], amrIsolates: [], ...drugDetails[id] };
         },
         validatePin: async () => ({ status: true }),
@@ -65,6 +66,7 @@ function harness({ pin = false, bulk = false, error = false, finalized = false, 
         writes, closes,
         render() { cursor = 0; return exports.default(props); },
         flush() { while (effects.length) effects.shift()(); },
+        select(value) { props.selectedAscension = value; },
     };
 }
 
@@ -117,6 +119,38 @@ test("bulk review keeps each test identity and submits the reviewed revision for
     await nodes(tree, n => n.type === "button" && text(n) === "Record all approvals")[0].props.onClick();
     assert.deepEqual(h.writes.map(write => write.body.ascensionid), [7, 8]);
     assert.ok(h.writes.every(write => write.body.approval_revision === 4));
+});
+test("changing a bulk selection immediately hides stale reviews and blocks approval until new snapshots load", async () => {
+    const h = harness({ bulk: true });
+    h.render(); h.flush(); await tick(); let tree = h.render();
+    nodes(tree, n => n.type === "Check")[0].props.onChange({ target: { checked: true } });
+    tree = h.render();
+    assert.equal(nodes(tree, n => n.type === "button" && text(n) === "Record all approvals")[0].props.disabled, false);
+    h.select([
+        { ascensionid: 8, id: 3, patientid: 9, billingid: 11, name: "Synthetic ESR" },
+        { ascensionid: 9, id: 4, patientid: 9, billingid: 11, name: "Synthetic culture" },
+    ]);
+    tree = h.render();
+    assert.match(text(tree), /Loading current result revisions/);
+    assert.equal(nodes(tree, n => n.type === "Patient").length, 0);
+    const save = nodes(tree, n => n.type === "button" && text(n) === "Record all approvals")[0];
+    assert.equal(save.props.disabled, true);
+    await save.props.onClick();
+    assert.equal(h.writes.length, 0);
+    h.flush(); await tick(); tree = h.render();
+    assert.equal(nodes(tree, n => n.type === "Patient").length, 2);
+    assert.match(text(tree), /Ordered test #9/);
+    assert.equal(nodes(tree, n => n.type === "button" && text(n) === "Record all approvals")[0].props.disabled, true);
+});
+test("a failed new selection never reuses a previous review for approval", async () => {
+    const h = harness({ bulk: true, fetchReview: async id => { if (id === 9) throw new Error("New review unavailable"); } });
+    h.render(); h.flush(); await tick(); h.render();
+    h.select([{ ascensionid: 9, id: 4, patientid: 9, billingid: 11, name: "Synthetic culture" }]);
+    h.render(); h.flush(); await tick(); const tree = h.render();
+    assert.match(text(tree), /New review unavailable/);
+    assert.equal(nodes(tree, n => n.type === "Patient").length, 0);
+    assert.equal(nodes(tree, n => n.type === "button" && text(n) === "Record all approvals")[0].props.disabled, true);
+    assert.equal(h.writes.length, 0);
 });
 test("drug sensitivities are read-only and scoped to each ordered test in bulk review", async () => {
     const h = harness({ bulk: true, drugDetails: {

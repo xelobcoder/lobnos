@@ -38,6 +38,7 @@ import { roleAllowed } from '../Auth/roles';
 import { canAccessFacilityModule } from '../../lib/facilityModuleAccess';
 import {canAccessRolePage,roleWorkspace} from '../../lib/roleNavigationPolicy';
 import {roleWorkspaceSidebar,roleSidebarQuickLinks} from './links/RoleSidebars';
+import { useAmrSetting } from '../Auth/useAmrSetting';
 
 
 function hidePlatformLinks(links: LinkType[]): LinkType[] {
@@ -57,6 +58,7 @@ interface PrimeLayoutProps {
 const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLinks }) => {
     const developer = useDeveloperTenantSwitch();
     const { company, user, branchid, tenantId, daysToExpiration, settings } = useApplicationSettings().applicationsettings;
+    const { status: amrStatus } = useAmrSetting(tenantId);
     const [stockAccess,setStockAccess]=useState<string[]>([]);
     const [panelViewAccess,setPanelViewAccess]=useState(false);
     const [panelManageAccess,setPanelManageAccess]=useState(false);
@@ -124,14 +126,20 @@ const PrimeLayout: React.FC<PrimeLayoutProps> = ({ children, links: suppliedLink
     }, [accountKey]);
     const canManagePlatform = accountKey !== null && authorizedPlatformAccount === accountKey;
     const workspaceLinks = useMemo(
-        () => canManagePlatform ? suppliedLinks : hidePlatformLinks(suppliedLinks),
-        [canManagePlatform, suppliedLinks],
+        () => {
+            const filterAmr = (items: LinkType[]): LinkType[] => items.flatMap(item => {
+                if (item.link === '/operations/laboratory/amr' && amrStatus !== 'enabled') return [];
+                return [{ ...item, children: item.children ? filterAmr(item.children) : undefined }];
+            });
+            return filterAmr(canManagePlatform ? suppliedLinks : hidePlatformLinks(suppliedLinks));
+        },
+        [canManagePlatform, suppliedLinks, amrStatus],
     );
     const workspaceRole=roleWorkspace(user?.role);
     const useRoleShortcuts=!['admin','superadmin','manager'].includes(workspaceRole);
     const roleLinks = (useRoleShortcuts ? roleSidebarQuickLinks(user?.role,workspaceLinks,navigationSettings,modulePath||'') : isSuperAdmin ? (canManagePlatform ? SuperAdminRoleLinks : AdminRoleLinks) : (roleViews[workspaceRole] || [])).filter(item =>
-        canAccessRolePage(user?.role,item.href||'',navigationSettings) && (isSuperAdmin||canAccessFacilityModule(item.href||'',settings?.moduleConfiguration,{smsActivated:settings?.smsActivated})));
-    const visibleLinks = useMemo(() => roleWorkspaceSidebar(user?.role,workspaceLinks,navigationSettings,modulePath||''),[workspaceLinks,user?.role,settings,stockAccess,panelViewAccess,panelManageAccess,panelDelegationAccess,modulePath]);
+        (amrStatus === 'enabled' || item.href !== '/operations/laboratory/amr') && canAccessRolePage(user?.role,item.href||'',navigationSettings) && (isSuperAdmin||canAccessFacilityModule(item.href||'',settings?.moduleConfiguration,{smsActivated:settings?.smsActivated})));
+    const visibleLinks = useMemo(() => roleWorkspaceSidebar(user?.role,workspaceLinks,{...navigationSettings, amrAvailable: amrStatus === 'enabled'},modulePath||''),[workspaceLinks,user?.role,settings,stockAccess,panelViewAccess,panelManageAccess,panelDelegationAccess,modulePath,amrStatus]);
     const canViewNotifications = roleAllowed(user?.role, ['admin', 'manager']);
     const activeNavigationPath = useMemo(() => findActiveNavigationPath(visibleLinks, modulePath || ''), [visibleLinks, modulePath]);
     const employeeid = user?.employeeid || 0;

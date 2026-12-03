@@ -223,11 +223,16 @@ export default function CreateMultipleExpenses() {
 				setSharedDescription("");
 				setSharedDate("");
 			} else {
-				throw new Error("Submission failed");
+				throw new Error(response?.code === "UPSTREAM_UNAVAILABLE"
+					? "The server response could not be confirmed. Check the expense list before retrying to avoid duplicates."
+					: typeof response?.message === "string" && response.message.trim()
+					? response.message
+					: "No expenses were submitted. Check the entries and try again.");
 			}
 		} catch (error) {
-			setFeedback({ type: 'danger', message: 'The expense request could not be submitted. Your entries are still here; please try again.' });
-			toast.error("Failed to submit expenses. Please try again.", { autoClose: 5000 });
+			const message = error instanceof Error ? error.message : "The expense request could not be submitted.";
+			setFeedback({ type: 'danger', message: `${message} Your entries are still here.` });
+			toast.error(message, { autoClose: 5000 });
 		} finally {
 			setSubmitting(false);
 		}

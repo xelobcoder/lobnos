@@ -53,7 +53,7 @@ export default function AMRIsolateForm({
     onLoaded,
 }: {
     ascensionid: number | string;
-    onChange: (isolates: Isolate[]) => void;
+    onChange: (isolates: Isolate[], loaded?: boolean) => void;
     onLoaded: (loaded: boolean) => void;
 }) {
     const [specimens, setSpecimens] = useState<Specimen[]>([]);
@@ -120,7 +120,7 @@ export default function AMRIsolateForm({
                 setAntibiotics(Array.isArray(data.antibiotics) ? data.antibiotics : []);
                 setIsolates(loadedIsolates);
                 setAuditHistory(Array.isArray(data.auditHistory) ? data.auditHistory : []);
-                onChange(loadedIsolates);
+                onChange(loadedIsolates, true);
                 onLoaded(true);
             } catch (loadError) {
                 if (cancelled) return;

@@ -81,7 +81,7 @@ export function roleSidebarSource(role: unknown, supplied: Link[]): Link[] {
           default: return supplied;
      }
 }
-export function filterRoleSidebar(items: Link[], role: unknown, settings: NavigationSettings & { moduleConfiguration?: unknown; smsActivated?: number | boolean | null } = {}, workspacePath = ''): Link[] {
+export function filterRoleSidebar(items: Link[], role: unknown, settings: NavigationSettings & { moduleConfiguration?: unknown; smsActivated?: number | boolean | null; amrAvailable?: boolean } = {}, workspacePath = ''): Link[] {
      const admin = roleWorkspace(role) === 'admin', superAdmin = isSuperAdminRole(role);
      return items.filter(item => {
           if (item.roles?.length && item.roles.every(isSuperAdminRole) && !superAdmin) return false;
@@ -99,6 +99,7 @@ export function filterRoleSidebar(items: Link[], role: unknown, settings: Naviga
                : item.title,
           children: item.children ? filterRoleSidebar(item.children, role, settings, workspacePath) : undefined
      })).filter(item => {
+          if (item.link === '/operations/laboratory/amr' && settings.amrAvailable === false) return false;
           if (item.link && !isWorkspaceToolVisible(item.link, workspacePath)) return false;
           if (item.link && (!canShowClinicalWorkspaceLink(workspacePath, item.link) || !canAccessRolePage(role, item.link, settings) || (!superAdmin && !canAccessFacilityModule(item.link, settings.moduleConfiguration, { smsActivated: settings.smsActivated })))) return false;
           if (item.children?.length) return true;
@@ -106,7 +107,7 @@ export function filterRoleSidebar(items: Link[], role: unknown, settings: Naviga
      });
 }
 
-export function roleWorkspaceSidebar(role: unknown, supplied: Link[], settings: NavigationSettings & { moduleConfiguration?: unknown; smsActivated?: number | boolean | null } = {}, workspacePath = ''): Link[] {
+export function roleWorkspaceSidebar(role: unknown, supplied: Link[], settings: NavigationSettings & { moduleConfiguration?: unknown; smsActivated?: number | boolean | null; amrAvailable?: boolean } = {}, workspacePath = ''): Link[] {
      const base = roleSidebarSource(role, supplied);
      const contains = (items: Link[], path: string): boolean => items.some(link => link.link === path || !!link.children && contains(link.children, path));
      const extra = (settings.departmentStock || []).filter(department => ['laboratory', 'imaging'].includes(department)).map(department => item(department === 'laboratory' ? 'Laboratory supplies' : 'Imaging supplies', department === 'laboratory' ? '/operations/laboratory/requisitions' : '/operations/imaging/ultrasound/requisitions'));
@@ -119,7 +120,7 @@ export function roleWorkspaceSidebar(role: unknown, supplied: Link[], settings: 
      return filterRoleSidebar([...base, ...extra.filter(link => !contains(base, link.link))], role, settings, workspacePath);
 }
 
-export function roleSidebarQuickLinks(role: unknown, supplied: Link[], settings: NavigationSettings & { moduleConfiguration?: unknown; smsActivated?: number | boolean | null } = {}, workspacePath = '') {
+export function roleSidebarQuickLinks(role: unknown, supplied: Link[], settings: NavigationSettings & { moduleConfiguration?: unknown; smsActivated?: number | boolean | null; amrAvailable?: boolean } = {}, workspacePath = '') {
      const hubs: Record<string, [string, string][]> = {
           accountant: [['Accounting', '/accounting'], ['Collections', '/billing/cash-collection'], ['Expenses', '/billing/expenses'], ['Payroll', '/human-resource/payroll'], ['Inventory valuation', '/accounting/inventory/valuation']],
           scientist: [['Laboratory workspace', '/operations/laboratory'], ['Workbench', '/operations/laboratory/workbench'], ['Manage test panels', '/operations/laboratory/test-panels/testlist'], ['Quality control', '/operations/laboratory/quality-control'], ['Instrument maintenance', '/operations/laboratory/instrument-maintenance'], ['Patient registration', '/crm/registration'], ['Incident reporting', '/compliance/incident-reporting']],
