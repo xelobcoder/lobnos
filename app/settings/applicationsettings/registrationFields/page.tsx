@@ -1,226 +1,127 @@
-"use client";
-import { useState, useEffect } from "react";
-import { RiSearchLine, RiCheckLine, RiEyeLine, RiSave3Line } from '@remixicon/react';
-import { toast } from "react-toastify";
-import { customFetch, customPost } from "../../../../components/Auth/customFetch";
-import { useApplicationSettings } from "../../../../components/Auth/useApplicationContext";
-import { registrationFields } from "../../../../components/registration/fields/Util";
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { RiArrowLeftLine, RiContactsLine, RiSave3Line, RiShieldCheckLine } from '@remixicon/react';
+import { customFetch, customFetchMutation } from '../../../../components/Auth/customFetch';
+import { useApplicationSettings } from '../../../../components/Auth/useApplicationContext';
+import { roleAllowed } from '../../../../components/Auth/roles';
+import ui from '../../../../components/Billing/billing-strategy/StrategyWorkspace.module.css';
+import styles from '../FacilitySettingsWorkspace.module.css';
+
+const endpoint = 'applicationsettings/registration/contact-requirement';
 
 export default function RegistrationFieldsSettings() {
     const { applicationsettings } = useApplicationSettings();
-    const employeeid = applicationsettings.user.employeeid;
-    const [fields, setFields] = useState(registrationFields);
-    const [isErrorLoadingFields, setIsErrorLoadingFields] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [activeSection, setActiveSection] = useState<string>('');
-    
+    const canManage = roleAllowed(applicationsettings?.user?.role, ['admin']);
+    const [required, setRequired] = useState(false);
+    const [saved, setSaved] = useState<boolean | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
+    const [retry, setRetry] = useState(0);
+    const lock = useRef(false);
+
     useEffect(() => {
-        async function getFieldSettings() {
-            try {
-                const fetchedFields = await customFetch("applicationsettings/registration/fields");
-                setFields(fetchedFields);
-                setActiveSection(Object.keys(fetchedFields)[0]);
-            } catch (err) {
-                setIsErrorLoadingFields(true);
+        let active = true;
+        customFetch(endpoint).then(response => {
+            if (response?.status !== 'success' || typeof response?.result?.requirePatientContactNumber !== 'boolean') {
+                throw new Error(response?.message || 'Unable to load registration contact settings.');
             }
-        }
-        getFieldSettings();
-    }, []);
-
-    
-
-    const handleFieldChange = (section: string, field: string, setting: "visible" | "compulsory") => {
-        setFields(prevFields => ({
-            ...prevFields,
-            [section]: {
-                ...prevFields[section],
-                [field]: {
-                    ...prevFields[section][field],
-                    [setting]: !prevFields[section][field][setting],
-                }
+            if (active) {
+                setRequired(response.result.requirePatientContactNumber);
+                setSaved(response.result.requirePatientContactNumber);
             }
-        }));
-    };
+        }).catch((err: unknown) => {
+            if (active) setError(err instanceof Error ? err.message : 'Unable to load registration contact settings.');
+        }).finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [retry]);
 
-    const handleSubmit = async () => {
-        setIsSaving(true);
+    async function save() {
+        if (lock.current || loading || saved === null || !canManage) return;
+        lock.current = true;
+        setSaving(true);
+        setError('');
+        setSuccess('');
         try {
-            const response = await customPost("applicationsettings/registration/fields", "POST", { fields, employeeid });
-            const { status, message } = response;
-            if (status === "success") {
-                toast.success("Settings saved successfully", { autoClose: 1500 });
-            } else {
-                toast.error(message || "Failed to save settings", { autoClose: 3000 });
+            const response = await customFetchMutation(endpoint, 'PUT', { requirePatientContactNumber: required });
+            if (response?.status !== 'success' || typeof response?.result?.requirePatientContactNumber !== 'boolean') {
+                throw new Error(response?.message || 'Unable to save registration contact settings.');
             }
-        } catch (error) {
-            toast.error("An error occurred while saving", { autoClose: 3000 });
+            setRequired(response.result.requirePatientContactNumber);
+            setSaved(response.result.requirePatientContactNumber);
+            setSuccess('Registration contact settings saved.');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Unable to save registration contact settings.');
+        } finally {
+            lock.current = false;
+            setSaving(false);
         }
-        setIsSaving(false);
-    };
+    }
 
-    if (isErrorLoadingFields) {
-        return (
-            <div className="d-flex align-items-center justify-content-center min-vh-100">
-                <div className="text-center">
-                    <div className="mb-4">
-                        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="12" y1="8" x2="12" y2="12" />
-                            <line x1="12" y1="16" x2="12" y2="16" />
-                        </svg>
+    return <main className={ui.workspace}>
+        <header className={ui.header}>
+            <div className={ui.heading}>
+                <span className={ui.icon}><RiContactsLine size={24} aria-hidden="true" /></span>
+                <div>
+                    <span className={ui.eyebrow}>Facility configuration</span>
+                    <h1>Registration contact</h1>
+                    <p>Decide whether a phone number is required when registering a new patient.</p>
+                </div>
+            </div>
+            <Link href="/settings/applicationsettings" className={ui.secondary}>
+                <RiArrowLeftLine size={18} aria-hidden="true" /> Application settings
+            </Link>
+        </header>
+
+        {error && <div className={ui.error} role="alert">
+            <span>{error}</span>
+            {saved === null && <button className={ui.secondary} type="button" disabled={loading} onClick={() => { setError(''); setLoading(true); setRetry(value => value + 1); }}>Retry loading</button>}
+        </div>}
+        {success && <div className={ui.success} role="status">{success}</div>}
+
+        <div className={ui.editorGrid}>
+            <div className={ui.formSections}>
+                <section className={ui.panel} aria-labelledby="contact-setting-heading" aria-busy={loading}>
+                    <div className={ui.sectionTitle}>
+                        <div>
+                            <h2 id="contact-setting-heading">Contact requirement</h2>
+                            <p className={ui.help}>This policy applies to new patient registrations at your facility.</p>
+                        </div>
+                        {saved !== null && <span className={ui.badge}>{required ? 'Required' : 'Optional'}</span>}
                     </div>
-                    <h4>Unable to Load Settings</h4>
-                    <p className="text-muted">Please try refreshing the page or contact support if the issue persists.</p>
-                    <button className="btn btn-primary" onClick={() => window.location.reload()}>
-                        Refresh Page
+                    {loading ? <p className={ui.help} role="status">Loading contact settings…</p>
+                        : saved === null ? <p className={ui.help}>The setting is unavailable until it can be loaded.</p>
+                        : <div className={styles.settingChoice}>
+                            <label htmlFor="require-contact">
+                                <strong>Require a primary phone number</strong>
+                                <span className={ui.help}>A primary phone number for the patient or their representative must be provided before registration can be completed.</span>
+                            </label>
+                            <input id="require-contact" type="checkbox" checked={required} disabled={!canManage || saving} onChange={event => { setRequired(event.target.checked); setSuccess(''); }} />
+                        </div>}
+                    {!canManage && <p className={`${ui.help} ${styles.spacedTop}`}>Only an administrator can change this setting.</p>}
+                </section>
+                <div className={ui.saveBar}>
+                    <span className={ui.help}>{saved === null ? 'Load the setting before making changes.' : required !== saved ? 'You have unsaved changes.' : 'No unsaved changes.'}</span>
+                    <button className={ui.primary} type="button" disabled={!canManage || loading || saving || saved === null || required === saved} onClick={() => void save()}>
+                        <RiSave3Line size={18} aria-hidden="true" /> {saving ? 'Saving…' : 'Save changes'}
                     </button>
                 </div>
             </div>
-        );
-    }
-
-    const filteredFields = searchTerm ? 
-        Object.entries(fields).reduce<typeof fields>((acc, [section, sectionFields]) => {
-            const filtered = Object.entries(sectionFields as Record<string, any>)
-                .filter(([field]) => 
-                    field.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                    section.toLowerCase().includes(searchTerm.toLowerCase())
-                );
-            if (filtered.length > 0) {
-                acc[section] = Object.fromEntries(filtered);
-            }
-            return acc;
-        }, {}) : fields;
-
-    return (
-        <div className="d-flex h-100 vh-100">
-                <div className="border-end bg-white" style={{ width: '280px', height: '100%', overflowY: 'auto' }}>
-                    <div className="p-3 h-100">
-                        <h4 className="h6 mb-3 text-uppercase fw-bold" style={{ fontSize: '14px' }}>Field Categories</h4>
-                        <div className="position-relative mb-3">
-                            <RiSearchLine className="position-absolute text-muted" style={{ left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-                            <input
-                                type="text"
-                                className="form-control form-control-sm ps-4"
-                                placeholder="Search fields..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                style={{ paddingLeft: '35px', fontSize: '13.5px' }}
-                            />
-                        </div>
-                        <div className="nav flex-column overflow-auto" style={{ height: 'calc(100% - 100px)' }}>
-                            {Object.entries(filteredFields).map(([section, sectionFields]) => (
-                                <div key={section} className="mb-2">
-                                    <button
-                                        className={`btn text-start py-2 px-3 w-100 text-uppercase ${activeSection === section ? 'btn-light fw-semibold' : 'text-muted'}`}
-                                        onClick={() => setActiveSection(section)}
-                                        style={{ fontSize: '13px' }}
-                                    >
-                                        {section.replace(/([A-Z])/g, ' $1').trim()}
-                                    </button>
-                                    {searchTerm && (
-                                        <div className="ms-3 mt-1">
-                                            {Object.keys(sectionFields as Record<string, any>).map(field => (
-                                                <div 
-                                                    key={field}
-                                                    className="py-1 px-3 text-muted cursor-pointer"
-                                                    style={{ fontSize: '12.5px' }}
-                                                    onClick={() => setActiveSection(section)}
-                                                >
-                                                    {field}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+            <aside className={`${ui.panel} ${ui.summary}`} aria-label="Contact policy guidance">
+                <div className={styles.cardHeading}>
+                    <span className={ui.icon}><RiShieldCheckLine size={21} aria-hidden="true" /></span>
+                    <div><h2>Policy guidance</h2><p className={ui.help}>What this setting controls</p></div>
                 </div>
-
-                <div className="flex-grow-1 bg-light d-flex flex-column" style={{ height: '100vh', overflowY: 'hidden' }}>
-                    <div className="p-3 flex-grow-1 d-flex flex-column">
-                        <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h2 className="h5 mb-0 text-uppercase fw-bold" style={{ fontSize: '15px' }}>Field Configuration</h2>
-                            <button
-                                className="btn btn-primary btn-sm d-flex align-items-center gap-2 text-uppercase"
-                                onClick={handleSubmit}
-                                disabled={isSaving}
-                                style={{ fontSize: '13px' }}
-                            >
-                                <RiSave3Line />
-                                {isSaving ? 'SAVING...' : 'SAVE CHANGES'}
-                            </button>
-                        </div>
-
-                        <div className="bg-white rounded-3 shadow-sm flex-grow-1 d-flex flex-column" style={{ overflowY: 'hidden' }}>
-                            <div className="table-responsive flex-grow-1" style={{ overflowY: 'auto' }}>
-                                <table className="table table-hover mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th className="bg-white position-sticky top-0 px-3 text-uppercase" 
-                                                style={{ width: '40%', fontSize: '13px', fontWeight: '600' }}>
-                                                Field Name
-                                            </th>
-                                            <th className="bg-white position-sticky top-0 text-uppercase" 
-                                                style={{ width: '60%', fontSize: '13px', fontWeight: '600' }}>
-                                                Properties
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                        
-                                        {Object.keys(filteredFields[activeSection] || {}).map(field => (
-                                            <tr key={`${activeSection}-${field}`}>
-                                                <td className="px-3 py-2">
-                                                    <div className="fw-medium text-uppercase" style={{ fontSize: '13px' }}>
-                                                        {field}
-                                                    </div>
-                                                </td>
-                                                <td className="py-2">
-                                                    <div className="d-flex align-items-center gap-4">
-                                                        <div className="form-check form-switch">
-                                                            <input
-                                                                type="checkbox"
-                                                                className="form-check-input"
-                                                                id={`visible-${activeSection}-${field}`}
-                                                                checked={fields[activeSection]?.[field]?.visible}  // Add optional chaining
-                                                                onChange={() => handleFieldChange(activeSection, field, 'visible')}
-                                                            />
-                                                            <label className="form-check-label d-flex align-items-center gap-2 text-uppercase" 
-                                                                style={{ fontSize: '12.5px' }}
-                                                                htmlFor={`visible-${activeSection}-${field}`}>
-                                                                <RiEyeLine className="text-muted" />
-                                                                Visible
-                                                            </label>
-                                                        </div>
-                                                        <div className="form-check form-switch">
-                                                            <input
-                                                                type="checkbox"
-                                                                className="form-check-input"
-                                                                id={`compulsory-${activeSection}-${field}`}
-                                                                checked={fields[activeSection]?.[field]?.compulsory}  // Add optional chaining
-                                                                onChange={() => handleFieldChange(activeSection, field, 'compulsory')}
-                                                            />
-                                                            <label className="form-check-label d-flex align-items-center gap-2 text-uppercase" 
-                                                                style={{ fontSize: '12.5px' }}
-                                                                htmlFor={`compulsory-${activeSection}-${field}`}>
-                                                                <RiCheckLine className="text-muted" />
-                                                                Required
-                                                            </label>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-    );
+                <dl>
+                    <div><dt>When required</dt><dd>A primary patient or representative phone is needed</dd></div>
+                    <div><dt>When optional</dt><dd>New patients may be registered without a phone</dd></div>
+                    <div><dt>Existing patients</dt><dd>Existing records are not affected</dd></div>
+                </dl>
+                <p className={ui.help}>Email or WhatsApp alone does not meet the phone requirement.</p>
+            </aside>
+        </div>
+    </main>;
 }
-

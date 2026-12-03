@@ -146,8 +146,8 @@ export const softwareCapabilityGroups: SoftwareCapabilityGroup[] = [
       {
         id: "registration-and-specimen-configuration",
         title: "Configure registration and specimen options",
-        summary: "Set up registration fields, sample types and container choices used in facility workflows.",
-        workflows: ["Maintain registration fields.", "Configure specimen types and sample containers.", "Use configured choices during patient registration and sample collection."],
+        summary: "Set patient contact requirements for registration and configure sample types and containers.",
+        workflows: ["Choose whether a phone contact is required for every new patient registration.", "Configure specimen types and sample containers.", "Use configured choices during patient registration and sample collection."],
         scope: "Local administrators determine required fields and the catalog of accepted containers.",
         route: "/settings/applicationsettings/registrationFields",
         evidence: ["lobnos/app/settings/applicationsettings/registrationFields/page.tsx:1", "lobnos/app/settings/applicationsettings/sample-containers/page.tsx:1"],

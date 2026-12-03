@@ -1,44 +1,3 @@
-import { customFetch } from "../../Auth/customFetch"
-
-export type RegistrationFieldSettings = Record<string, Record<string, {visible: boolean; compulsory: boolean}>>;
-export const registrationFields: RegistrationFieldSettings = {
-   personalInformation: {
-      designation: { visible: true, compulsory: true },
-      email: { visible: true, compulsory: true },
-      mobile: { visible: true, compulsory: true },
-      age: { visible: true, compulsory: true },
-      days: { visible: true, compulsory: true },
-      months: { visible: true, compulsory: true },
-      years: { visible: true, compulsory: true },
-      gender: { visible: true, compulsory: true },
-      whatAppcontact: { visible: true, compulsory: false },
-      maritalstatus: { visible: true, compulsory: true },
-      ageType: { visible: true, compulsory: true },
-      firstname: { visible: true, compulsory: true },
-      lastname: { visible: true, compulsory: true },
-      middlename: { visible: true, compulsory: false },
-      patienttype: { visible: true, compulsory: true },
-      patientOrganization: { visible: true, compulsory: false },
-      occupation: { visible: true, compulsory: false },
-   },
-   addressingInformation: {
-      country: { visible: true, compulsory: true },
-      area: { visible: true, compulsory: true },
-      district: { visible: true, compulsory: true },
-      region: { visible: true, compulsory: true },
-      address: { visible: true, compulsory: true },
-      gpsLocation: { visible: true, compulsory: false },
-   },
-   emmergencyInformation: {
-      emmergencyContactName: { visible: true, compulsory: true },
-      emmergencyContactNumber: { visible: true, compulsory: true },
-      location: { visible: true, compulsory: true },
-      address: { visible: true, compulsory: true },
-      occupation: { visible: true, compulsory: false },
-      relationship: { visible: true, compulsory: true },
-   }
-}
-
 export const africanCountries = {
    "Algeria": { region: "North Africa" },
    "Angola": { region: "Central Africa" },
@@ -247,28 +206,6 @@ export const designation = ['Mr.', 'Mrs.', 'Miss', 'Ms.', 'Dr.', 'Prof.', 'Alhaj
 
 
 
-
-
-
-
-export const getRegistrationFields = async (setState?: (fields: RegistrationFieldSettings) => void, toast?: Pick<typeof import("react-toastify").toast, "error">) => {
-   try {
-      const data = await customFetch("applicationsettings/registration/fields");
-      const len = Object.keys(data).length > 0;
-      if (len) {
-         if (setState) {
-            return setState(data);
-         }
-         return data;
-      } else {
-         if (setState) return setState(data)
-         else return data;
-      }
-   } catch (err) {
-      // if (setState) setState(registration);
-      if (toast) { toast.error("something wrong occured", { autoClose: 2000 }) }
-   }
-}
 
 
 

@@ -13,7 +13,7 @@ const text = tree => tree == null || typeof tree === "boolean" ? "" : typeof tre
     : Array.isArray(tree) ? tree.map(text).join("") : text(tree.props?.children);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ pin = false, bulk = false, error = false, finalized = false, settingsUnavailable = false } = {}) {
+function harness({ pin = false, bulk = false, error = false, finalized = false, settingsUnavailable = false, drugDetails = {} } = {}) {
     let cursor = 0;
     const states = [], effects = [], deps = [], writes = [], closes = [];
     const react = {
@@ -34,9 +34,10 @@ function harness({ pin = false, bulk = false, error = false, finalized = false, 
     const api = {
         ResultEntrydefaultData: { maximumResultValidation: 3, minimumResultValidation: 2 },
         getResultEntrySettings: async () => settingsUnavailable ? undefined : ({ maximumResultValidation: 3, minimumResultValidation: 2 }),
-        customFetch: async () => {
+        customFetch: async url => {
             if (error) throw new Error("Current review unavailable");
-            return { staff: [{ employeeid: 2, username: "Recorded reviewer" }], approval_revision: 4, requires_revalidation: true };
+            const id = Number(new URLSearchParams(url.split("?")[1]).get("ascensionid"));
+            return { staff: [{ employeeid: 2, username: "Recorded reviewer" }], approval_revision: 4, requires_revalidation: true, hasDrugs: false, drugResults: [], amrIsolates: [], ...drugDetails[id] };
         },
         validatePin: async () => ({ status: true }),
         customPost: async (url, method, body) => { writes.push({ url, method, body }); return { status: true, finalized }; },
@@ -46,7 +47,7 @@ function harness({ pin = false, bulk = false, error = false, finalized = false, 
         compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     }).outputText;
     vm.runInNewContext(source, {
-        exports, console, window: {},
+        exports, console, window: {}, URLSearchParams,
         require(name) {
             if (name === "react") return react;
             if (name === "react/jsx-runtime") return require(name);
@@ -116,6 +117,88 @@ test("bulk review keeps each test identity and submits the reviewed revision for
     await nodes(tree, n => n.type === "button" && text(n) === "Record all approvals")[0].props.onClick();
     assert.deepEqual(h.writes.map(write => write.body.ascensionid), [7, 8]);
     assert.ok(h.writes.every(write => write.body.approval_revision === 4));
+});
+test("drug sensitivities are read-only and scoped to each ordered test in bulk review", async () => {
+    const h = harness({ bulk: true, drugDetails: {
+        7: { hasDrugs: true, drugResults: [{ id: 1, drug: "Antibiotic A", sensitivity: "Sensitive" }, { id: 2, drug: "Antibiotic B", sensitivity: "Resistant" }], amrIsolates: [{
+            organismName: "Organism A", specimenMode: "tracked_bypassed", sampleLabel: "Specimen A", specimenTypeName: "Type A", specimenCollectedOn: "2026-01-01", specimenAttested: true,
+            identificationMethod: "Method A", astMethod: "Method B", interpretiveStandard: "Standard A", standardVersion: "2026",
+            results: [{ antibioticId: 3, antibioticName: "Antibiotic C", classification: "I", micOperator: "<=", micValue: "0.5", micUnit: "mg/L", zoneDiameterMm: "0" }],
+        }] },
+        8: { hasDrugs: true, drugResults: [], amrIsolates: [{
+            organismName: "Organism B", specimenMode: "manual_bypassed", sampleId: "", specimenTypeName: "Type B", specimenCollectedOn: "2026-02-01", specimenAttested: true,
+            identificationMethod: "Method C", astMethod: "Method D", interpretiveStandard: "Standard B", standardVersion: "2025",
+            results: [{ antibioticId: 4, antibioticName: "Antibiotic D", classification: "R", micValue: "", zoneDiameterMm: "20" },
+                { antibioticId: 5, antibioticName: "Antibiotic E", classification: "S", micValue: "1", micUnit: "mg/L", zoneDiameterMm: "" }],
+        }] },
+    } });
+    h.render(); h.flush(); await tick(); const tree = h.render();
+    const sections = nodes(tree, n => n.props?.["aria-label"] === "Legacy antibiotic sensitivity results");
+    assert.equal(sections.length, 2);
+    assert.match(text(sections[0]), /Antibiotic A.*Sensitive.*Antibiotic B.*Resistant/);
+    assert.doesNotMatch(text(sections[0]), /Antibiotic C/);
+    assert.match(text(sections[1]), /No legacy sensitivity results recorded/);
+    assert.equal(nodes(sections, n => ["input", "select", "button"].includes(n.type)).length, 0);
+    const ast = nodes(tree, n => n.props?.["aria-label"] === "Structured isolate and AST results");
+    assert.equal(ast.length, 2);
+    assert.match(text(ast[0]), /Organism A.*tracked_bypassed.*Specimen A.*Type A.*2026-01-01.*attestation: Recorded.*Method A.*Method B.*Standard A.*2026/);
+    assert.match(text(ast[0]), /Antibiotic C.*I.*<=0.5 mg\/L.*0/);
+    assert.doesNotMatch(text(ast[0]), /Organism B|Antibiotic D/);
+    assert.match(text(ast[1]), /Organism B.*manual_bypassed.*Specimen record: Not recorded.*Type B.*attestation: Recorded/);
+    assert.match(text(ast[1]), /Antibiotic D.*R.*Not recorded.*20.*Antibiotic E.*S.*1 mg\/L.*Not recorded/);
+    assert.equal(nodes(ast, n => ["input", "select", "button"].includes(n.type)).length, 0);
+});
+test("drug-enabled tests with no results show an explicit empty state", async () => {
+    const h = harness({ drugDetails: { 7: { hasDrugs: true, drugResults: [] } } });
+    h.render(); h.flush(); await tick(); const tree = h.render();
+    assert.match(text(tree), /No legacy sensitivity results recorded/);
+});
+test("single review shows structured AST even without legacy sensitivities or the current drug flag", async () => {
+    const h = harness({ drugDetails: { 7: { hasDrugs: false, drugResults: [], amrIsolates: [{
+        organismName: "Organism A", specimenMode: "tracked", sampleId: 7, specimenTypeName: "Type A", specimenCollectedOn: "", specimenAttested: false,
+        identificationMethod: "Method A", astMethod: "Method B", interpretiveStandard: "Standard A", standardVersion: "2026",
+        results: [{ antibioticId: 1, antibioticName: "Antibiotic A", classification: "S", micValue: "", zoneDiameterMm: "22" }],
+    }] } } });
+    h.render(); h.flush(); await tick(); const tree = h.render();
+    const ast = nodes(tree, n => n.props?.["aria-label"] === "Structured isolate and AST results")[0];
+    assert.match(text(ast), /Organism A.*tracked.*Specimen record: #7.*Recorded collection date: Not recorded.*Specimen attestation: Not recorded/);
+    assert.match(text(ast), /Antibiotic A.*S.*Not recorded.*22/);
+    assert.equal(nodes(tree, n => n.props?.["aria-label"] === "Legacy antibiotic sensitivity results").length, 0);
+});
+test("previously saved legacy results remain visible if the test drug flag was changed", async () => {
+    const h = harness({ drugDetails: { 7: { hasDrugs: false, drugResults: [{ id: 1, drug: "Antibiotic A", sensitivity: "Resistant" }] } } });
+    h.render(); h.flush(); await tick(); const tree = h.render();
+    const legacy = nodes(tree, n => n.props?.["aria-label"] === "Legacy antibiotic sensitivity results")[0];
+    assert.match(text(legacy), /Antibiotic A.*Resistant/);
+});
+test("reloading a review replaces the displayed sensitivities", async () => {
+    const drugDetails = { 7: { hasDrugs: true, drugResults: [{ id: 1, drug: "Antibiotic A", sensitivity: "Sensitive" }],
+        amrIsolates: [{ organismName: "Organism A", results: [{ antibioticName: "Antibiotic B", classification: "S", micValue: "1" }] }] } };
+    const h = harness({ drugDetails });
+    h.render(); h.flush(); await tick(); let tree = h.render();
+    assert.match(text(tree), /Antibiotic A.*Sensitive/);
+    drugDetails[7] = { hasDrugs: true, drugResults: [{ id: 1, drug: "Antibiotic A", sensitivity: "Resistant" }],
+        amrIsolates: [{ organismName: "Organism B", results: [{ antibioticName: "Antibiotic B", classification: "R", micValue: "2" }] }] };
+    await nodes(tree, n => n.type === "button" && text(n) === "Reload latest results")[0].props.onClick();
+    tree = h.render();
+    assert.match(text(tree), /Antibiotic A.*Resistant/);
+    assert.doesNotMatch(text(tree), /Antibiotic A.*Sensitive/);
+    assert.match(text(tree), /Organism B.*Antibiotic B.*R.*2/);
+    assert.doesNotMatch(text(tree), /Organism A/);
+});
+test("missing drug review data blocks approval", async () => {
+    const h = harness({ drugDetails: { 7: { hasDrugs: true, drugResults: undefined } } });
+    h.render(); h.flush(); await tick(); const tree = h.render();
+    assert.match(text(tree), /Unable to load the current result revision/);
+    assert.equal(nodes(tree, n => n.type === "button" && text(n) === "Record approval")[0].props.disabled, true);
+});
+test("missing or malformed structured AST data blocks review and approval", async () => {
+    for (const amrIsolates of [undefined, [{ organismName: "Organism A" }]]) {
+        const h = harness({ drugDetails: { 7: { hasDrugs: true, amrIsolates } } });
+        h.render(); h.flush(); await tick(); const tree = h.render();
+        assert.match(text(tree), /Unable to load the current result revision/);
+        assert.equal(nodes(tree, n => n.type === "button" && text(n) === "Record approval")[0].props.disabled, true);
+    }
 });
 test("a failed revision load leaves approval unavailable and presents retry guidance", async () => {
     const h = harness({ error: true });

@@ -110,6 +110,7 @@ export interface MultiBillingData {
 	paymentReceived?: boolean;
 	subtotal: number;
 	additionalInfo: string;
+	referringHistory: string;
 	totaldiscount: number;
 	totalAmountIncurredDueTax: number;
 	totalServiceAmount: number;
@@ -224,6 +225,7 @@ export const defaultMultiBillingData: MultiBillingData = {
 	ispricingcheckout: false,
 	status: '',
 	additionalInfo: '',
+	referringHistory: '',
 	showdetails: false,
 	previousRecordsSummary: {},
 	promoDetails: {

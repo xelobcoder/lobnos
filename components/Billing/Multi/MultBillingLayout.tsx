@@ -1004,6 +1004,11 @@ function MultiBillingLayoutContent({modern=false,layoutGuardRef}:{modern?:boolea
 
                 <PreviousRecordsHeader />
 
+                <div className="p-3 border-bottom">
+                    <label className="form-label fw-semibold" htmlFor="classic-referring-history">Referring doctor&apos;s clinical history <span className="text-muted fw-normal">(optional)</span></label>
+                    <textarea id="classic-referring-history" className="form-control" rows={3} maxLength={5000} disabled={Boolean(generatedBillingid)} value={billingdata.referringHistory || ''} onChange={event => setBillingData(prev => ({ ...prev, referringHistory: event.target.value }))} />
+                    <div className="form-text">Copy the history from the referral. It will be available to the sonographer for tests in this submission, separately from their own notes.</div>
+                </div>
                 <div className="card-body m-0 p-0">
                     <div className="row g-0">
                         <div className="col-12 col-md-2 p-3 border-end" style={{ minHeight: 300 }}>

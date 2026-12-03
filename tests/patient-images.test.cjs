@@ -128,11 +128,17 @@ function wizard(options = {}) {
         if (name === 'react') return lifecycle.react;
         if (name === 'react/jsx-runtime') return require(name);
         if (name === 'react-bootstrap') return { Modal, Button: 'button', Spinner: 'span', Alert: 'aside', Form: noop };
+        if (name.endsWith('PatientDuplicateReview')) return { __esModule: true, default: noop, RegistrationMatchDrawer: noop };
         if (name === 'next/navigation') return { useRouter: () => ({ push: noop }), useParams: () => ({}), useSearchParams: () => new URLSearchParams() };
         if (name.endsWith('queueHandoff')) return {
             parseQueueHandoff: () => options.queue ? { ticketId: 8, date: '2030-01-02' } : null,
             withQueueHandoff: (url, handoff, pending) => handoff ? `${url}?queueTicket=8&queueDate=2030-01-02${pending ? '&queueLinkPending=1' : ''}` : url,
             linkSavedRecordToQueue: async (handoff, values) => { if (handoff) calls.push(['queue-link', values]); return { warning: options.queueWarning || '' }; },
+        };
+        if (name.endsWith('geography')) return {
+            fetchGeographyCountries: async () => [],
+            fetchGeographyRegions: async () => [],
+            findCountry: () => undefined,
         };
         if (name.endsWith('useApplicationContext')) return { useApplication: () => ({ user: { employeeid: 9 } }) };
         if (name.endsWith('usePatientImage')) return { __esModule: true, default: () => photo };
@@ -140,7 +146,9 @@ function wizard(options = {}) {
             validatePatientImage: file => { if (file.type !== 'image/png' || file.size > 5 * 1024 * 1024) throw new Error('Choose an allowed photo'); },
             uploadPatientImage: async (id, file) => { calls.push(['upload', id, file]); if (options.upload) await options.upload(); return 'saved-photo.png'; },
         };
-        if (name.endsWith('customFetch')) return { customFetch: async () => ({}), customPost: async (endpoint, method, data) => { calls.push(['credentials', endpoint, data]); return options.credentialsError ? { status: 'error', message: 'Credentials rejected' } : { status: 'success', ...(options.registeredId ? { patientid: options.registeredId } : {}) }; } };
+        if (name.endsWith('customFetch')) return { customFetch: async endpoint => endpoint === 'applicationsettings/registration/contact-requirement'
+            ? options.contactRequirementError ? { status: 'error', message: 'Policy unavailable' } : { status: 'success', result: { requirePatientContactNumber: options.requireContact ?? false } }
+            : {}, customPost: async (endpoint, method, data) => { calls.push(['credentials', endpoint, data]); return options.credentialsError ? { status: 'error', message: 'Credentials rejected' } : { status: 'success', ...(options.registeredId ? { patientid: options.registeredId } : {}) }; } };
         if (name === 'react-toastify') return { toast: { success: message => success.push(message), error: message => errors.push(message), info: noop } };
         if (name.endsWith('encryption')) return { plsEncryption: id => `encrypted-${id}` };
         if (name.endsWith('fields/Util')) return { designation: [], PatientPersonalInformationFields: options.personalData || {}, ghanaDistricts: {} };
@@ -150,7 +158,7 @@ function wizard(options = {}) {
         if (name === '@remixicon/react') return new Proxy({}, { get: () => noop });
         throw new Error(`Unexpected dependency ${name}`);
     }, { window, URL: { createObjectURL: () => 'blob:pending', revokeObjectURL: url => revoked.push(url) } }).default;
-    const render = () => lifecycle.render(() => Component({ initialPatientId: options.newPatient ? undefined : 42, initialStep: options.initialStep ?? 3 }));
+    const render = () => lifecycle.render(() => Component({ initialPatientId: options.newPatient ? undefined : 42, initialStep: options.initialStep ?? 4 }));
     return { ...lifecycle, calls, success, errors, window, revoked, render, async select(file = png()) {
         const input = nodes(render(), node => node.props?.id === 'patient-photo-file')[0];
         input.props.onChange({ target: { files: [file], value: 'photo.png' } });
@@ -175,6 +183,28 @@ test('registration links a newly saved patient before carrying the queue into bi
     assert.match(view.window.location.href, /encrypted-77\/multi\?queueTicket=8&queueDate=2030-01-02/);
     assert.equal(view.errors.length, 0);
     assert.equal(view.calls.filter(call => call[0] === 'credentials').length, 1);
+});
+test('required contact redirects quick registration to the phone step and saves the entered number', async () => {
+    const view = wizard({ newPatient: true, initialStep: 0, registeredId: 77, requireContact: true, personalData: { firstname: 'Jane', lastname: 'Doe', gender: 'female', mobile_number: '' } });
+    view.render(); await view.flush();
+    await button(view.render(), 'Save & Proceed to Billing').props.onClick();
+    assert.equal(view.calls.length, 0);
+    assert.match(view.errors[0], /contact number/);
+    let tree = view.render();
+    assert.match(text(tree), /Primary mobile \(required\)/);
+    assert.equal(button(tree, 'Skip to Address').props.disabled, true);
+    nodes(tree, node => node.props?.id === 'registration-primary-mobile')[0].props.onChange({ target: { value: '0241234567' } });
+    tree = view.render();
+    await button(tree, 'Save & Continue to Address').props.onClick();
+    assert.equal(view.calls[0][2].mobile_number, '0241234567');
+    assert.equal(view.calls[0][2].contact_pointer, 'self');
+});
+test('a failed facility policy lookup blocks new registrations', async () => {
+    const view = wizard({ newPatient: true, initialStep: 0, contactRequirementError: true, personalData: { firstname: 'Jane', lastname: 'Doe', gender: 'female' } });
+    view.render(); await view.flush();
+    await button(view.render(), 'Save & Proceed to Billing').props.onClick();
+    assert.equal(view.calls.length, 0);
+    assert.match(view.errors[0], /Policy unavailable/);
 });
 test('queue linkage failure preserves patient save success and carries a concrete follow-up warning', async () => {
     const view = wizard({ queue: true, queueWarning: 'Saved record needs a queue link. Do not save again.', newPatient: true, initialStep: 0, registeredId: 77, personalData: { firstname: 'Jane', lastname: 'Doe', gender: 'female' } });

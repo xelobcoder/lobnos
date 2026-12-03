@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Form, Button, Tab, Nav } from 'react-bootstrap';
 import { customFetch, customPost, getResultEntrySettings, ResultEntrydefaultData } from '../../../../components/Auth/customFetch';
 import { toast } from 'react-toastify';
+import Link from 'next/link';
 import { useApplicationSettings } from '../../../../components/Auth/useApplicationContext';
 import {
     RiUserAddLine, RiDeleteBin6Line, RiSave3Line, RiShieldCheckLine
@@ -317,10 +318,11 @@ const ResultSettingsForm = () => {
                                 <Form.Check
                                     type="switch"
                                     id="require-manager-approval"
-                                    label="Require manager approval after validation"
+                                    label="Require manager approval for every test after validation"
                                     checked={Boolean(formData.requireManagerApprovalBeforeRelease)}
                                     onChange={(event) => setFormData(previous => ({ ...previous, requireManagerApprovalBeforeRelease: event.target.checked }))}
                                 />
+                                <p className="small text-muted mb-0">To require approval only for specific tests, <Link href="/settings/applicationsettings/manager-approval-tests">manage the selected tests</Link>. Selected tests still require approval when the all-tests setting is off.</p>
                                 <Form.Check
                                     type="switch"
                                     id="allow-author-release"

@@ -30,6 +30,8 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 	const [editCount, setEditCount] = useState(0);
 	const [hasDrugs, setHasDrugs] = useState(false);
 	const [modifiedDrugs, setModifiedDrugs] = useState([]);
+	const [amrIsolates, setAmrIsolates] = useState([]);
+	const [amrLoaded, setAmrLoaded] = useState(false);
 	const dropdownRef = useRef(null);
 	const [isSaving, setIsSaving] = useState(false);
 	const saveSession = useRef(null);
@@ -142,6 +144,11 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 		setIsSaving(true);
         setSaveFeedback({tone:"info", message:"Saving results…"});
 		try {
+			if (hasDrugs && !amrLoaded) {
+				setSaveFeedback({tone:"danger",message:"Wait for the isolate susceptibility data to finish loading before saving."});
+				toast.error("AMR data has not finished loading");
+				return;
+			}
 			const pinOnResultEntry = settings?.pinOnResultEntry;
 			if (pinOnResultEntry == 1) {
 				if (!effectivePin) {
@@ -177,6 +184,7 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 				testid,
 				hasDrugs,
 				drugs: hasDrugs ? selectedDrugs : [],
+				...(hasDrugs ? { amrIsolates } : {}),
 			};
 
 			if (data.employeeid && data.csvid && data.fields.length > 0) {
@@ -227,6 +235,11 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 		document.addEventListener('mousedown', handler);
 		return () => document.removeEventListener('mousedown', handler);
 	}, []);
+
+	useEffect(() => {
+		setAmrIsolates([]);
+		setAmrLoaded(!hasDrugs);
+	}, [ascensionid, hasDrugs]);
 
 	if (isloading) return <Loader />;
     if (loadError) return <div className="alert alert-danger" role="alert">{loadError}</div>;
@@ -329,6 +342,8 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 							setPin={isPinShared ? () => { } : setPin}
 							ascensionid={ascensionid}
 							setModifiedDrugs={setModifiedDrugs}
+							onAmrChange={setAmrIsolates}
+							onAmrLoaded={setAmrLoaded}
 							isPinUsed={result.isPinOnResultEntry}
 							isPinShared={isPinShared}
 							handleSubmit={handleSubmit}

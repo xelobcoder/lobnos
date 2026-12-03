@@ -61,8 +61,12 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
                     Promise.all(ascensions.map(asc => customFetch(`test/approval/get/staffQualifiedToValidationResult?ascensionid=${asc.ascensionid}`))),
                ]);
                if (request !== snapshotRequest.current) return;
-               const invalidDetails = details.find(item => !Array.isArray(item?.staff) || !Number.isSafeInteger(item.approval_revision));
-               if (invalidDetails) throw new Error(invalidDetails.message || 'Unable to load the current result revision. Reload before validating.');
+               const invalidIndex = details.findIndex(item => !Array.isArray(item?.staff) || !Number.isSafeInteger(item.approval_revision) ||
+                    typeof item.hasDrugs !== 'boolean' || !Array.isArray(item.drugResults) || !Array.isArray(item.amrIsolates) ||
+                    item.drugResults.some(drug => !drug || typeof drug.drug !== 'string' || typeof drug.sensitivity !== 'string') ||
+                    item.amrIsolates.some(isolate => !isolate || typeof isolate.organismName !== 'string' || !Array.isArray(isolate.results) ||
+                         isolate.results.some(result => !result || typeof result.antibioticName !== 'string' || typeof result.classification !== 'string')));
+               if (invalidIndex !== -1) throw new Error(details[invalidIndex]?.message || 'Unable to load the current result revision. Reload before validating.');
                const minimumResultValidation = Number(nextSettings?.minimumResultValidation);
                const maximumResultValidation = Number(nextSettings?.maximumResultValidation);
                if (!Number.isInteger(minimumResultValidation) || minimumResultValidation < 1 ||
@@ -212,6 +216,46 @@ const ValidationModal = ({ show, onClose, selectedAscension, isBulk }) => {
                                                   <UseCustomResultTemplating key={`result-${reviewKey}-${asc.ascensionid}`} isResultView={false}
                                                        testid={asc.id} patientid={asc.patientid} test={asc.test || ""} billingid={asc.billingid} />
                                              </div>
+                                             {(snapshots[asc.ascensionid].hasDrugs || snapshots[asc.ascensionid].drugResults.length > 0) && <section className={styles.results} aria-label="Legacy antibiotic sensitivity results">
+                                                  <h3 className="h6 fw-semibold mb-2">Legacy antibiotic sensitivity results</h3>
+                                                  {snapshots[asc.ascensionid].drugResults.length ? <div className="table-responsive">
+                                                       <table className="table table-sm">
+                                                            <thead><tr><th scope="col">Antibiotic</th><th scope="col">Sensitivity</th></tr></thead>
+                                                            <tbody>{snapshots[asc.ascensionid].drugResults.map(item =>
+                                                                 <tr key={item.id}><td>{item.drug}</td><td>{item.sensitivity}</td></tr>)}</tbody>
+                                                       </table>
+                                                  </div> : <p className="small text-muted mb-0">No legacy sensitivity results recorded.</p>}
+                                             </section>}
+                                             {(snapshots[asc.ascensionid].hasDrugs || snapshots[asc.ascensionid].amrIsolates.length > 0) &&
+                                                  <section className={styles.results} aria-label="Structured isolate and AST results">
+                                                       <h3 className="h6 fw-semibold mb-2">Structured isolate and AST results</h3>
+                                                       <p className="small text-muted">Recorded separately from legacy antibiotic sensitivity results.</p>
+                                                       {snapshots[asc.ascensionid].amrIsolates.length === 0
+                                                            ? <p className="small text-muted mb-0">No structured isolate results recorded for this revision.</p>
+                                                            : snapshots[asc.ascensionid].amrIsolates.map((isolate, index) =>
+                                                                 <div key={index} className="border rounded p-2 mb-2">
+                                                                      <h4 className="h6">Isolate {index + 1}: {isolate.organismName || 'Not recorded'}</h4>
+                                                                      <div className="small"><strong>Specimen provenance:</strong> {isolate.specimenMode || 'Not recorded'}</div>
+                                                                      <div className="small"><strong>Specimen record:</strong> {isolate.sampleLabel || (isolate.sampleId ? `#${isolate.sampleId}` : 'Not recorded')}</div>
+                                                                      <div className="small"><strong>Specimen type:</strong> {isolate.specimenTypeName || 'Not recorded'}</div>
+                                                                      <div className="small"><strong>Recorded collection date:</strong> {isolate.specimenCollectedOn || 'Not recorded'}</div>
+                                                                      <div className="small"><strong>Specimen attestation:</strong> {isolate.specimenAttested ? 'Recorded' : 'Not recorded'}</div>
+                                                                      <div className="small"><strong>Identification method:</strong> {isolate.identificationMethod || 'Not recorded'}</div>
+                                                                      <div className="small"><strong>AST method:</strong> {isolate.astMethod || 'Not recorded'}</div>
+                                                                      <div className="small"><strong>Interpretive standard:</strong> {isolate.interpretiveStandard || 'Not recorded'}; <strong>version:</strong> {isolate.standardVersion || 'Not recorded'}</div>
+                                                                      {isolate.results.length ? <div className="table-responsive mt-2">
+                                                                           <table className="table table-sm">
+                                                                                <thead><tr><th scope="col">Antibiotic</th><th scope="col">Classification</th><th scope="col">MIC</th><th scope="col">Zone diameter (mm)</th></tr></thead>
+                                                                                <tbody>{isolate.results.map((result, resultIndex) => <tr key={result.antibioticId || resultIndex}>
+                                                                                     <td>{result.antibioticName || 'Not recorded'}</td>
+                                                                                     <td>{result.classification || 'Not recorded'}</td>
+                                                                                     <td>{result.micValue !== '' && result.micValue != null ? `${result.micOperator || ''}${result.micValue}${result.micUnit ? ` ${result.micUnit}` : ''}` : 'Not recorded'}</td>
+                                                                                     <td>{result.zoneDiameterMm !== '' && result.zoneDiameterMm != null ? result.zoneDiameterMm : 'Not recorded'}</td>
+                                                                                </tr>)}</tbody>
+                                                                           </table>
+                                                                      </div> : <p className="small mb-0 mt-2">No antibiotic results recorded for this isolate.</p>}
+                                                                 </div>)}
+                                                  </section>}
                                              <section className={styles.comments} aria-label="Result comments">
                                                   <h3 className="h6 fw-semibold mb-2">Comments</h3>
                                                   <UseResultCommentSingle key={`comment-${reviewKey}-${asc.ascensionid}`} reviewMode

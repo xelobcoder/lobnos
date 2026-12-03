@@ -2,12 +2,13 @@ import ResultEntryHtmlGenerator from "../Auth/ResultEntryHtmlGenerator";
 import { useApplication } from "../Auth/useApplicationContext";
 import CommentSection from "./commentSection";
 import ResultEntryDrugsForm from "./ResultEntryDrugsForm";
+import AMRIsolateForm from "./AMRIsolateForm";
 import dynamic from 'next/dynamic';
 
 const MARKDOWN_EDITOR = dynamic(() => import('../accessories/markdownEditor'), { ssr: false });
 
 
-export default function ResultEntryMainEntryBase({ handlestate, handleCreateFields, rule = [], setPin, pin, handleSubmit, setComments, comments, handleComments, isPinUsed, hasDrugs, setModifiedDrugs, ascensionid, testid, isloading, isPinShared }) {
+export default function ResultEntryMainEntryBase({ handlestate, handleCreateFields, rule = [], setPin, pin, handleSubmit, setComments, comments, handleComments, isPinUsed, hasDrugs, setModifiedDrugs, ascensionid, testid, isloading, isPinShared, onAmrChange, onAmrLoaded }) {
 	const applicationCtx = useApplication()?.settings;
 	const { pinOnResultEntry } = applicationCtx || {};
 	const isPinRequired = pinOnResultEntry == 1;
@@ -91,6 +92,7 @@ export default function ResultEntryMainEntryBase({ handlestate, handleCreateFiel
 				</table>
 			</div>
 			{hasDrugs && <ResultEntryDrugsForm ascensionid={ascensionid} testid={testid} setModifiedDrugs={setModifiedDrugs} />}
+			{hasDrugs && <AMRIsolateForm ascensionid={ascensionid} onChange={onAmrChange} onLoaded={onAmrLoaded} />}
 			<CommentSection datafunction={setComments} getcomment={handleComments} datasource={comments} target={'comments'} value={comments.comments} />
 			<div className="d-flex flex-column flex-md-row justify-content-between mt-2">
 				{isPinUsed && (

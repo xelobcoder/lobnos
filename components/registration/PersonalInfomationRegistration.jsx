@@ -32,6 +32,9 @@ export default function PersonalInformationRegistration() {
 	const [formData, setFormData] = useState(PatientPersonalInformationFields);
 	const { patientid = null } = useParams();
 	const [searchQuery, setSearchQuery] = useState("");
+	const [requirePatientContactNumber, setRequirePatientContactNumber] = useState(true);
+	const [contactRequirementLoading, setContactRequirementLoading] = useState(!patientid);
+	const [contactRequirementError, setContactRequirementError] = useState("");
 
 	const hydratePatientFormData = (patientInfo = {}) => {
 		if (!patientInfo || Object.keys(patientInfo).length === 0) return;
@@ -74,8 +77,49 @@ export default function PersonalInformationRegistration() {
 		}
 	}, [patientid]);
 
+	useEffect(() => {
+		if (patientid) {
+			return;
+		}
+		let cancelled = false;
+		setContactRequirementLoading(true);
+		customFetch("applicationsettings/registration/contact-requirement")
+			.then((response) => {
+				const required = response?.result?.requirePatientContactNumber;
+				if (typeof required !== "boolean") {
+					throw new Error("The registration contact requirement could not be verified.");
+				}
+				if (!cancelled) {
+					setRequirePatientContactNumber(required);
+					setContactRequirementError("");
+				}
+			})
+			.catch((error) => {
+				if (!cancelled) {
+					setContactRequirementError(error instanceof Error ? error.message : "Unable to load registration contact settings.");
+				}
+			})
+			.finally(() => {
+				if (!cancelled) setContactRequirementLoading(false);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [patientid]);
+
 	const onSubmit = async (ev) => {
 		ev.preventDefault();
+		if (!patientid && (contactRequirementLoading || contactRequirementError)) {
+			toast.error(contactRequirementError || "Please wait while registration settings load.");
+			return;
+		}
+		const primaryContact = formData.contact_pointer === "relative"
+			? formData.relativecontactnumber
+			: formData.mobile_number;
+		if (!patientid && requirePatientContactNumber && !String(primaryContact || "").trim()) {
+			toast.error("A patient or representative contact number is required for registration.");
+			return;
+		}
 		try {
 			setIsSubmitting(true);
 			const method = patientid ? "PUT" : "POST";
@@ -118,8 +162,6 @@ export default function PersonalInformationRegistration() {
 			if (formData?.marital_status && formData.marital_status.trim() !== "") {
 				finalData.marital_status = formData.marital_status;
 			}
-			if (formData.contact_pointer == "relative") formData.mobile_number = "";
-
 			const response = await customPost(endpoint, method, finalData);
 			const { message, patientid: responsePatientId } = response;
 			if (response?.status == true || response?.status === "success") {
@@ -235,14 +277,21 @@ export default function PersonalInformationRegistration() {
 							handleAgeCalculations={handleAgeCalculations}
 							setFormData={(field, value) => setFormData((prev) => ({ ...prev, [field]: value }))}
 							data={formData}
+							requirePatientContactNumber={patientid ? true : requirePatientContactNumber}
 							designation={designation}
 							checkIFNumberisAvailable={checkIFNumberisAvailable}
 							isSearchingPatient={isSearchingPatient}
 							onSearchPatient={handlePatientSearch}
 						/>
 
+						{!patientid && contactRequirementError && (
+							<div className="alert alert-danger mx-4 mt-3 mb-0" role="alert">
+								Unable to verify the facility&apos;s registration contact requirement. {contactRequirementError}
+							</div>
+						)}
+
 						<div className="mt-4 mx-4">
-							<button type="button" className="btn btn-success" disabled={isSubmitting} onClick={(ev) => { onSubmit(ev); }}>
+							<button type="button" className="btn btn-success" disabled={isSubmitting || (!patientid && (contactRequirementLoading || Boolean(contactRequirementError)))} onClick={(ev) => { onSubmit(ev); }}>
 								{isSubmitting && <span className="spinner-border spinner-border-sm me-2" />}
 								Save current progress
 							</button>

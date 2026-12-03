@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
+import dayjs from 'dayjs';
 import { allocateWaiver } from '../../../lib/billing/allocateWaiver';
 import styles from './CashCollection.module.css';
 import {RiPrinterLine} from '@remixicon/react';
@@ -79,8 +80,9 @@ export default function CashCollection() {
      const [tendered, setTendered]                    = useState<string>('');
      const [hidePaid, setHidePaid]                    = useState<boolean>(true);
      const [paidBills, setPaidBills]                  = useState<number[]>([]);
-     const [dateFilter, setDateFilter]                = useState<string>('All');
-     const [listRange, setListRange]                  = useState<{ start: string; end: string }>({ start: '', end: '' });
+     const [dateFilter, setDateFilter]                = useState<string>('Today');
+     const dateFilterRef                              = useRef('Today');
+     const [listRange, setListRange]                  = useState<{ start: string; end: string }>(() => { const today = dayjs().format('YYYY-MM-DD'); return { start: today, end: today }; });
      const [listSearch, setListSearch]                = useState<string>('');
      const [debouncedSearch, setDebouncedSearch]      = useState<string>('');
      const [listPage, setListPage]                    = useState<number>(1);
@@ -102,13 +104,15 @@ export default function CashCollection() {
                setListError('');
                setOutstandingList(null);
                try {
-                    let url = `billing/client/outstanding-list?page=${listPage}&count=25`;
+                    let url = `billing/client/outstanding-list?page=${listPage}&count=25&collectibleOnly=true`;
                     if (listRange.start && listRange.end) url += `&startDate=${listRange.start}&endDate=${listRange.end}`;
                     if (debouncedSearch) url += `&search=${encodeURIComponent(debouncedSearch)}`;
                     const r: any = await customFetch(url);
                     if (!r?.success || !r.data) throw new Error(r?.message || 'Could not load outstanding bills');
                     const records: OutstandingRow[] = r.data.records;
                     const closures = await fetchSaleClosures(records.map(row => Number(row.billingid)));
+                    if (records.some(row => closures.get(Number(row.billingid))?.closed_status !== 'OPEN'))
+                         throw new Error('Some bills were closed while loading. Refresh the list to see current balances.');
                     if (!cancelled) setOutstandingList({ ...r.data, records: records.map(row => ({ ...row, closed_status: closures.get(Number(row.billingid))?.closed_status })) });
                } catch (error) {
                     if (!cancelled) setListError(error instanceof Error ? error.message : 'Could not load outstanding bills');
@@ -208,13 +212,16 @@ export default function CashCollection() {
                const records = response?.data?.records;
                const nhisCount = Array.isArray(records) ? records.filter(requiresNhisWorkspace).length : 0;
                setNhisExcluded(nhisCount);
-               const r = response?.data && Array.isArray(records) ? { ...response, data: { ...response.data, records: records.filter(record => !requiresNhisWorkspace(record)) } } : response;
+               let r = response?.data && Array.isArray(records) ? { ...response, data: { ...response.data, records: records.filter(record => !requiresNhisWorkspace(record)) } } : response;
                if (!r?.success || !Array.isArray(r.data?.records)) throw new Error(r?.message || 'Outstanding bills could not be loaded. No balance has been verified.');
-               
                if (r?.success && r?.data?.records?.length > 0) {
                     const closures = await fetchSaleClosures(r.data.records.map(row => Number(row.billingid)));
                     if (generation !== searchGeneration.current) return;
-                    setBillingRecords(r.data.records.map(row => ({ ...row, closed_status: closures.get(Number(row.billingid))?.closed_status })));
+                    const verified = r.data.records.map(row => ({ ...row, closed_status: closures.get(Number(row.billingid))?.closed_status }));
+                    r = { ...r, data: { ...r.data, records: searchStatus === 'pending' && !bId.trim() ? verified.filter(row => row.closed_status === 'OPEN') : verified } };
+               }
+               if (r.data.records.length > 0) {
+                    setBillingRecords(r.data.records);
                     if (cashierLookup) setPaidBills(r.data.records.filter(rec => Number(rec.paid) > 0).map(rec => rec.billingid));
                     
                     const recordIds = r.data.records.map(rec => rec.billingid);
@@ -560,8 +567,8 @@ export default function CashCollection() {
                                         className=""
                                         label="Billed date"
                                         value={dateFilter}
-                                        onChange={v => { setDateFilter(v || 'All'); setListPage(1); }}
-                                        onDateRangeChange={(s, e) => { setListRange(dateFilter === 'All' && !s ? { start: '', end: '' } : { start: s, end: e }); setListPage(1); }}
+                                        onChange={v => { dateFilterRef.current = v || 'All'; setDateFilter(dateFilterRef.current); setListPage(1); }}
+                                        onDateRangeChange={(s, e) => { setListRange(dateFilterRef.current === 'All' ? { start: '', end: '' } : { start: s, end: e }); setListPage(1); }}
                                    />
                                    <button className="btn btn-outline-secondary ms-auto" onClick={() => setListReload(n => n + 1)} disabled={listLoading}>
                                         {listLoading ? <span className="spinner-border spinner-border-sm" /> : '↻ Refresh'}
@@ -570,13 +577,14 @@ export default function CashCollection() {
 
                               {outstandingList && (
                                    <section className={styles.directoryOverview} aria-labelledby="outstanding-overview-heading">
-                                        <div className={styles.summaryHeading}><h2 id="outstanding-overview-heading">Outstanding overview</h2><span>Across the current filters</span></div>
+                                        <div className={styles.summaryHeading}><h2 id="outstanding-overview-heading">Outstanding overview</h2><span>Open bills across the current filters</span></div>
                                         <dl className={styles.directoryTotals}>
                                              <div className={styles.overviewTotal}><dt>Amount outstanding</dt><dd data-long={money(outstandingList.summary.totalOutstanding).length>12}>{money(outstandingList.summary.totalOutstanding)}</dd></div>
                                              <div><dt>Patients with a balance</dt><dd>{outstandingList.summary.patients.toLocaleString()}</dd></div>
                                              <div><dt>Unsettled bills</dt><dd>{outstandingList.summary.bills.toLocaleString()}</dd></div>
                                              <div><dt>Already paid on these bills</dt><dd>{money(outstandingList.summary.totalPaid)}</dd></div>
                                         </dl>
+                                        <p className="text-muted small mb-0 mt-2">Closed financial records are excluded here; their balances remain in the financial history. Search a bill ID or choose All payment statuses to view them read-only.</p>
                                    </section>
                               )}
 

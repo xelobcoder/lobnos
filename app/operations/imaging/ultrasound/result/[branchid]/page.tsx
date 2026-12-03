@@ -79,6 +79,8 @@ export default function EnterResultUltrasound() {
      const [fields, setFields] = useState<Field[]>([]);
      const [impression, setImpression] = useState('');
      const [clinicalHistory, setClinicalHistory] = useState('');
+     const [referringHistory, setReferringHistory] = useState<string | null>(null);
+     const [referringHistoryError, setReferringHistoryError] = useState('');
      const [testname, setTestName] = useState('');
      const [templateOptions, setTemplateOptions] = useState<UltrasoundTemplateOption[]>([]);
      const [selectedTemplate, setSelectedTemplate] = useState<UltrasoundTemplateOption | null>(null);
@@ -159,14 +161,15 @@ export default function EnterResultUltrasound() {
 
      useEffect(() => {
           let cancelled = false;
-          templateGeneration.current++;setIsTemplateLoading(false);setLoading(true);setHydrationError('');setLoadedResultKey('');setTemplateUndo(null);setClinicalHistoryAccessDenied(false);
+          templateGeneration.current++;setIsTemplateLoading(false);setLoading(true);setHydrationError('');setLoadedResultKey('');setTemplateUndo(null);setClinicalHistoryAccessDenied(false);setReferringHistory(null);setReferringHistoryError('');
           const loadExistingResult = async () => {
                try {
-                    const [commentsResponse, resultResponse, clinicalHistoryResponse, rulesResponse] = await Promise.all([
+                    const [commentsResponse, resultResponse, clinicalHistoryResponse, rulesResponse, referringResponse] = await Promise.all([
                          customFetch(`testpanel/list/customtestrule/previous/comments?testid=${testid}&&csvid=${urlbillingid}&&ptid=${urlpatientid}`),
                          customFetch(`testpanel/list/customtestrule/previous?testid=${testid}&&ptid=${urlpatientid}&&csvid=${urlbillingid}`),
                          customFetch(`ultrasound/chx/ascension/${ascensionid}`),
                          customFetch(`testpanel/list/customtestrule?testid=${testid}`),
+                         customFetch(`ultrasound/referring-history/${ascensionid}`),
                     ]);
                     if (cancelled) return;
                     const isMissingClinicalHistory = clinicalHistoryResponse?.statusCode === 404
@@ -207,6 +210,13 @@ export default function EnterResultUltrasound() {
                     setImpression(commentsResponse?.comments || '');
                     setClinicalHistory(cannotReadClinicalHistory ? '' : clinicalHistoryResponse?.clinical_history || '');
                     setClinicalHistoryAccessDenied(cannotReadClinicalHistory);
+                    if (isFailedResponse(referringResponse)) {
+                         setReferringHistoryError(referringResponse?.message || 'Unable to load the referring doctor’s history.');
+                    } else if (Number(referringResponse.testid) !== Number(testid) || Number(referringResponse.billingid) !== Number(billingid) || Number(referringResponse.patientid) !== Number(patientid)) {
+                         setReferringHistoryError('The referral does not match this report. Reopen the correct order from the worklist.');
+                    } else {
+                         setReferringHistory(referringResponse.history);
+                    }
                     setLoadedResultKey(resultKey);
                } catch (error) {
                     console.error('Failed to load existing ultrasound result:', error);
@@ -330,10 +340,15 @@ export default function EnterResultUltrasound() {
                          </div>
                     </div>
                     <div className="card-body">
+                         <section className="border rounded p-3 mb-4 bg-body-tertiary" aria-label="Referring doctor’s clinical history">
+                              <h2 className="fs-6 fw-semibold">Referring doctor&apos;s clinical history</h2>
+                              {referringHistoryError ? <div className="text-danger" role="alert">{referringHistoryError} Reopen the report to retry.</div> : <p className="mb-1" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{referringHistory || 'No referring history was recorded for this order.'}</p>}
+                              <small className="text-muted">Recorded from the referral during billing. Separate from the sonographer&apos;s clinical history.</small>
+                         </section>
                          <nav className="nav nav-tabs mb-4" aria-label="Ultrasound result sections">
                               {[
                                    { key: 'result', label: 'Result Entry', icon: <RiFileTextLine /> },
-                                   { key: 'clinical', label: 'Clinical History', icon: <RiFileList2Line /> },
+                                   { key: 'clinical', label: 'Sonographer History', icon: <RiFileList2Line /> },
                                    { key: 'images', label: 'Image Upload', icon: <RiImageLine /> },
                                    { key: 'access', label: 'Access Request', icon: <RiFileTextLine /> },
                                    { key: 'access-history', label: 'Access History', icon: <RiHistoryLine /> },
@@ -353,7 +368,7 @@ export default function EnterResultUltrasound() {
                          {activeSection === 'clinical' ? (
                               <div className="border rounded-1 p-3">
                                    {clinicalHistoryAccessDenied && <div className="alert alert-warning" role="alert">You do not have permission to view or edit the existing clinical history. Result entry is available, but clinical history is read-only.</div>}
-                                   <label className="form-label fw-semibold" htmlFor="ultrasound-clinical-history">Clinical History</label>
+                                   <label className="form-label fw-semibold" htmlFor="ultrasound-clinical-history">Sonographer&apos;s clinical history</label>
                                    <textarea id="ultrasound-clinical-history" className="form-control" rows={8} value={clinicalHistory} onChange={(event) => setClinicalHistory(event.target.value)} placeholder={clinicalHistoryAccessDenied ? 'Clinical history is unavailable for your role' : 'Enter clinical history here'} disabled={clinicalHistoryAccessDenied} />
                                    <div className="d-flex justify-content-end mt-3">
                                         <button onClick={handleSaveClinicalHistory} className="btn btn-primary btn-sm" disabled={submitting || clinicalHistoryAccessDenied}>{submitting ? 'Saving...' : 'Save Clinical History'}</button>

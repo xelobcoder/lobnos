@@ -83,6 +83,22 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
 
      const [isSubmitting, setIsSubmitting] = useState(false);
      const [isLoadingPatient, setIsLoadingPatient] = useState(false);
+     const [contactRequirement, setContactRequirement] = useState<boolean | null>(null);
+     const [contactRequirementError, setContactRequirementError] = useState('');
+     useEffect(() => {
+          let active = true;
+          customFetch('applicationsettings/registration/contact-requirement')
+               .then(response => {
+                    if (typeof response?.result?.requirePatientContactNumber !== 'boolean') {
+                         throw new Error(response?.message || 'Unable to verify the facility contact requirement.');
+                    }
+                    if (active) setContactRequirement(response.result.requirePatientContactNumber);
+               })
+               .catch(error => {
+                    if (active) setContactRequirementError(error instanceof Error ? error.message : 'Unable to load the facility contact requirement.');
+               });
+          return () => { active = false; };
+     }, []);
      const syncQueuePatient = async (id: number) => {
           const result = await linkSavedRecordToQueue(queueHandoff, { patientid: id });
           setQueueWarning(result.warning);
@@ -447,9 +463,19 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
      const saveRegistrationDetails = async ({ includeContacts = false, redirectToBilling = false } = {}) => {
           const contactsOnly = includeContacts && Boolean(patientId);
           if (!contactsOnly && !validatePersonalDetails()) return false;
+          if (!patientId && contactRequirement === null) {
+               toast.error(contactRequirementError || 'Please wait while registration settings load.');
+               return false;
+          }
+          if (!patientId && contactRequirement && !String(personalData.mobile_number || '').trim()) {
+               setCurrentStep(1);
+               toast.error('Enter a patient or representative contact number before registering.');
+               return false;
+          }
           setContactConflict('');
-          const contactPayload = includeContacts ? buildContactPayload() : null;
-          if (includeContacts && !contactPayload) return false;
+          const shouldIncludeContacts = includeContacts || (!patientId && Boolean(String(personalData.mobile_number || '').trim()));
+          const contactPayload = shouldIncludeContacts ? buildContactPayload() : null;
+          if (shouldIncludeContacts && !contactPayload) return false;
 
           try {
                setIsSubmitting(true);
@@ -1076,7 +1102,9 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                          <div className={styles.actionFooter}>
                               <div>
                                    <span className="text-xs text-muted">
-                                        Basic info can be saved immediately to issue bills.
+                                        {!patientId && contactRequirement
+                                             ? 'A phone contact is required before the patient can be registered.'
+                                             : 'Basic info can be saved immediately to issue bills.'}
                                    </span>
                               </div>
                               <div className={styles.rightActions}>
@@ -1114,10 +1142,15 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                                    <h6 className={styles.sectionTitle}>
                                         <RiPhoneLine size={20} className="text-primary" /> Phone Contacts
                                    </h6>
-                                   <p className={styles.sectionSubtitle}>Add patient or relative numbers, or skip to Address.</p>
+                                   <p className={styles.sectionSubtitle}>
+                                        {!patientId && contactRequirement
+                                             ? 'Enter a patient or representative number to register.'
+                                             : 'Add patient or relative numbers, or skip to Address.'}
+                                   </p>
                               </div>
-                              <span className="badge bg-light text-dark">Optional</span>
+                              <span className="badge bg-light text-dark">{!patientId && contactRequirement ? 'Required' : 'Optional'}</span>
                          </div>
+                         {!patientId && contactRequirementError && <Alert variant="danger" role="alert">{contactRequirementError}</Alert>}
                          {contactConflict && <Alert variant="warning" role="alert">{contactConflict}</Alert>}
                          {isMobileExist && !contactConflict && <Alert variant="info" className="mb-3">
                               This number is already linked to a patient. Select the contact owner below or use phone search to review linked records.
@@ -1128,7 +1161,7 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                                    {/* Primary Mobile */}
                                    <div className={styles.formGroup}>
                                         <label className={styles.fieldLabel} htmlFor="registration-primary-mobile">
-                                             Primary mobile (optional)
+                                             Primary mobile {!patientId && contactRequirement ? '(required)' : '(optional)'}
                                         </label>
                                         <div className={styles.phoneInputRow}>
                                              <select
@@ -1148,6 +1181,7 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                                              <input
                                                   id="registration-primary-mobile"
                                                   type="tel"
+                                                  required={!patientId && contactRequirement === true}
                                                   className={`form-control form-control-lg ${styles.phoneNumberInput}`}
                                                   placeholder="10-digit mobile number"
                                                   maxLength={mobileCountryCode === '+233' ? 10 : 16}
@@ -1263,7 +1297,7 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                                    <RiArrowLeftLine size={18} /> Back
                               </Button>
                               <div className={styles.rightActions}>
-                                   <Button variant="outline-secondary" disabled={isSubmitting || isLoadingPatient} onClick={async () => {
+                                   <Button variant="outline-secondary" disabled={isSubmitting || isLoadingPatient || (!patientId && contactRequirement === true)} onClick={async () => {
                                         if (patientId || await saveRegistrationDetails()) setCurrentStep(2);
                                    }}>Skip to Address</Button>
                                    <Button variant="primary" disabled={isSubmitting || isLoadingPatient} onClick={async () => {

@@ -96,6 +96,13 @@ test('resuspending updates the existing draft rather than creating a duplicate',
      assert.equal(helper.calls[0].url, 'billing/suspended/7');
      assert.equal(helper.calls[0].method, 'PUT');
 });
+test('referring history survives saving and resuming a suspended bill', async () => {
+     const helper = setup({ draft: { referringHistory: 'Referral history' } });
+     await helper.saveSuspendedBilling(billingData({ referringHistory: 'Referral history' }), '');
+     assert.equal(helper.calls[0].body.referringHistory, 'Referral history');
+     const resumed = await helper.resumeSuspendedBilling(7, 101, 4, 12, false);
+     assert.equal(resumed.billingdata.referringHistory, 'Referral history');
+});
 test('service-only sales save only selected services; an available catalog is not a selection', () => {
      const helper = setup();
      assert.deepEqual(plain(helper.buildSuspendedBillingDraft(billingData({ cart: [] }), '').selectedServiceIds), [9]);

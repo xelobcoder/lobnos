@@ -12,7 +12,7 @@ export function canAccessFacilityModule(
      else if (/^\/(?:sms|communications\/sms|settings\/(?:sms|applicationsettings\/sms))(?:\/|$)/.test(path)) feature = "sms";
      else if (/^\/settings\/(?:devices|interfacing|super-admin\/medical-devices-interfacing)(?:\/|$)/.test(path)) feature = "deviceInterfacing";
      else if (/^\/operations\/imaging(?:\/|$)/.test(path)) feature="imaging";
-     else if (/^\/(?:operations\/(?:laboratory|phelobotomy|phlebotomy)|phelobotomy|phlebotomy|settings\/applicationsettings\/(?:testpanels|resultentrysettings|reportSettings))(?:\/|$)/.test(path)) feature="laboratoryOperations";
+     else if (/^\/(?:operations\/(?:laboratory|phelobotomy|phlebotomy)|phelobotomy|phlebotomy|settings\/applicationsettings\/(?:testpanels|resultentrysettings|manager-approval-tests|reportSettings))(?:\/|$)/.test(path)) feature="laboratoryOperations";
      else if (/^\/billing(?:\/|$)/.test(path)&&!/^\/billing\/(?:expenses|insurance)(?:\/|$)/.test(path)) feature="billing";
      else if (/^\/crm\/registration(?:\/|$)/.test(path)) feature="registration";
      else if (/^\/doctor(?:\/|$)/.test(path)) feature="consultations";

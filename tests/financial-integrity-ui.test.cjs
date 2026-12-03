@@ -20,7 +20,7 @@ function load(file, dependencies) {
      });
      assert.deepEqual(source.diagnostics, []);
      const exports = {};
-     vm.runInNewContext(source.outputText, { exports, Error, Date, console, window: { addEventListener() {}, removeEventListener() {}, location: { reload() {} } }, alert() {}, crypto: require("node:crypto").webcrypto, setTimeout, clearTimeout, require: dependencies });
+     vm.runInNewContext(source.outputText, { exports, Error, Date, ...(file === "app/billing/cash-collection/page.tsx" ? { URLSearchParams } : {}), console, window: { addEventListener() {}, removeEventListener() {}, location: { reload() {} } }, alert() {}, crypto: require("node:crypto").webcrypto, setTimeout, clearTimeout, require: dependencies });
      return exports;
 }
 function harness(file, api = {}, fetch = async () => ({ success: true, data: { records: [], summary: {} } }), post = async () => ({ status: true })) {
@@ -205,6 +205,79 @@ test("receivables and payables initially include all open document dates", async
           h.close();
      }
 });
+test("cash collection requests today's open bills initially and supports other date ranges", async () => {
+     const h = harness("app/billing/cash-collection/page.tsx", {}, async url => url === 'paymentmodes'
+          ? { status: 'success', data: [] }
+          : { success: true, data: { records: [], page: 1, count: 25, summary: { bills: 0, patients: 0, totalOutstanding: 0, totalPaid: 0 } } });
+     try {
+          h.render(); h.flush(); await tick();
+          let tree = h.render();
+          const date = nodes(tree, node => node.type === "DateFilter")[0];
+          assert.equal(date.props.value, 'Today');
+          const today = require('dayjs')().format('YYYY-MM-DD');
+          let request = new URL(h.requests.find(url => url.includes('outstanding-list')), 'http://example.test');
+          assert.equal(request.searchParams.get('startDate'), today);
+          assert.equal(request.searchParams.get('endDate'), today);
+          assert.equal(request.searchParams.get('collectibleOnly'), 'true');
+
+          date.props.onChange('All');
+          date.props.onDateRangeChange('1926-12-03', today);
+          h.render(); h.flush(); await tick();
+          request = new URL(h.requests.filter(url => url.includes('outstanding-list')).at(-1), 'http://example.test');
+          assert.equal(request.searchParams.has('startDate'), false);
+          assert.equal(request.searchParams.has('endDate'), false);
+          tree = h.render();
+          const custom = nodes(tree, node => node.type === "DateFilter")[0];
+          custom.props.onChange('Custom Range');
+          custom.props.onDateRangeChange('2024-01-01', '2024-12-31');
+          h.render(); h.flush(); await tick();
+          request = new URL(h.requests.filter(url => url.includes('outstanding-list')).at(-1), 'http://example.test');
+          assert.equal(request.searchParams.get('startDate'), '2024-01-01');
+          assert.equal(request.searchParams.get('endDate'), '2024-12-31');
+     } finally { h.close(); }
+});
+
+test("cash collection fails visibly if a directory bill closes while the list loads", async () => {
+     const h = harness("app/billing/cash-collection/page.tsx", {}, async url => {
+          if (url.includes('outstanding-list')) return { success: true, data: { records: [{ billingid: 42 }], summary: { bills: 1, patients: 1, totalOutstanding: 10, totalPaid: 0 } } };
+          if (url.includes('closure/status')) return { data: [{ billingid: 42, closed_status: 'CLOSED', closure_evidence: null }] };
+          return { status: 'success', data: [] };
+     });
+     try {
+          h.render(); h.flush(); await tick();
+          const tree = h.render();
+          assert.match(text(tree), /closed while loading/);
+          assert.doesNotMatch(text(tree), /Outstanding overview/);
+     } finally { h.close(); }
+});
+
+test("pending patient search hides closed bills but an all-status search can view them", async () => {
+     const row = (billingid, outstanding) => ({ billingid, patientid: 1, billedon: '2026-12-01', outstanding: String(outstanding), paid: '0', serviceDetails: [] });
+     const h = harness("app/billing/cash-collection/page.tsx", {}, async url => {
+          if (url.includes('bulk/outstanding')) return { success: true, data: { records: [row(101, 10), row(102, 100)], outstandingAmount: '110' } };
+          if (url.includes('closure/status')) return { data: [{ billingid: 101, closed_status: 'OPEN', closure_evidence: null }, { billingid: 102, closed_status: 'CLOSED', closure_evidence: null }] };
+          return { status: 'success', data: [] };
+     });
+     try {
+          let tree = h.render();
+          nodes(tree, node => node.props?.id === 'collection-patient')[0].props.onChange({ target: { value: '1' } });
+          tree = h.render();
+          nodes(tree, node => node.type === 'form' && node.props['aria-label'] === 'Find a bill')[0].props.onSubmit({ preventDefault() {} });
+          await tick();
+          tree = h.render();
+          assert.match(text(tree), /#101/);
+          assert.doesNotMatch(text(tree), /#102/);
+          assert.match(text(tree), /₵10\.00/);
+          nodes(tree, node => node.props?.id === 'collection-status')[0].props.onChange({ target: { value: 'all' } });
+          tree = h.render();
+          nodes(tree, node => node.type === 'form' && node.props['aria-label'] === 'Find a bill')[0].props.onSubmit({ preventDefault() {} });
+          await tick();
+          tree = h.render();
+          assert.match(text(tree), /#102/);
+          assert.match(text(tree), /Closed - read-only/);
+     } finally { h.close(); }
+});
+
 test("cash collection distinguishes failed lookups from a verified empty result", async () => {
      for (const failure of [true, false]) {
           const h = harness("app/billing/cash-collection/page.tsx", {}, async url => {

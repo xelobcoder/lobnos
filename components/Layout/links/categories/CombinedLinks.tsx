@@ -607,9 +607,10 @@ const ApplicationSettingsLinks: Link[] = [
                { title: "Sample Types", link: "/settings/applicationsettings/testpanels/sampletypes", icon: <RiTestTubeLine /> },
                { title: "Test Panels", link: "/settings/applicationsettings/testpanels/testlist", icon: <RiListCheck2 /> },
                { title: 'Sample Container', link: '/settings/applicationsettings/sample-containers', icon: <RiSteamLine /> },
-               { title: "Registration Fields", link: "/settings/applicationsettings/registrationFields", icon: <RiFileListLine /> },
+               { title: "Registration Contact", link: "/settings/applicationsettings/registrationFields", icon: <RiFileListLine /> },
                { title: "Facility Setup Presets", link: "/settings/applicationsettings/facility-setup", icon: <RiFileListLine /> },
                 { title: "Result Entry Settings", link: "/settings/applicationsettings/resultentrysettings", icon: <RiAddBoxLine /> },
+               { title: "Manager Approval Tests", link: "/settings/applicationsettings/manager-approval-tests", icon: <RiShieldCheckLine />, roles: ['admin', 'manager'] },
                { title: "Report Settings", link: "/settings/applicationsettings/reportSettings", icon: <RiAddBoxLine /> }
           ]
      },

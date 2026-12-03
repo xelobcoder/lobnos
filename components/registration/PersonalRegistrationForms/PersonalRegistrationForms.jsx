@@ -63,7 +63,9 @@ const COUNTRY_CODES_GROUPED = {
 
 const PhoneInputGroup = React.memo(({ label, value, countryCode, setCountryCode, onChange, onBlur, placeholder, maxLength = 10, minLength, required = false, error = null, fieldId, errorId, describedBy, ariaInvalid = false }) => (
     <div className="form-group mb-3 mt-3 form-group-responsive phone-input-row">
-        <label htmlFor={fieldId} style={{ color: 'var(--bs-body-color)' }}>{label}</label>
+        <label htmlFor={fieldId} style={{ color: 'var(--bs-body-color)' }}>
+            {label}{required && <span className="text-danger ms-1" aria-hidden="true">*</span>}
+        </label>
         <div>
             <div className="input-group" style={{ width: '100%', minWidth: 0, alignItems: 'center', flexWrap: 'nowrap' }}>
                 <select
@@ -108,7 +110,7 @@ const PhoneInputGroup = React.memo(({ label, value, countryCode, setCountryCode,
 
 PhoneInputGroup.displayName = 'PhoneInputGroup';
 
-const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculations, data, checkIFNumberisAvailable }) => {
+const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculations, data, checkIFNumberisAvailable, requirePatientContactNumber = true }) => {
     const [isNumberExist, setIsNumberExist] = useState(false);
     const [mobileCountryCode, setMobileCountryCode] = useState(data?.mobileCountryCode || '+233');
     const [whatsappCountryCode, setWhatsappCountryCode] = useState(data?.whatsappCountryCode || '+233');
@@ -135,6 +137,7 @@ const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculat
     });
 
     const watchedValues = watch();
+    const mobileContactRequired = requirePatientContactNumber && data?.contact_pointer !== 'relative';
 
     // Sync form values with parent setFormData
     useEffect(() => {
@@ -581,10 +584,10 @@ const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculat
                         name="mobile_number"
                         control={control}
                         rules={{
-                            required: 'Mobile number is required',
-                            pattern: {
-                                value: /^\d{10}$/,
-                                message: 'Mobile number must contain exactly 10 digits'
+                            validate: value => {
+                                const phone = String(value || '').trim();
+                                if (!phone) return mobileContactRequired ? 'Mobile number is required' : true;
+                                return /^\d{10}$/.test(phone) || 'Mobile number must contain exactly 10 digits';
                             }
                         }}
                         render={({ field }) => (
@@ -596,7 +599,11 @@ const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculat
                                 onChange={(ev) => field.onChange(ev.target.value)}
                                 onBlur={(ev) => {
                                     field.onBlur();
-                                    checkIFNumberisAvailable && checkIFNumberisAvailable(ev.target.value, setIsNumberExist);
+                                    if (ev.target.value.trim()) {
+                                        checkIFNumberisAvailable && checkIFNumberisAvailable(ev.target.value, setIsNumberExist);
+                                    } else {
+                                        setIsNumberExist(false);
+                                    }
                                 }}
                                 placeholder="Mobile contact"
                                 maxLength={10}
@@ -605,7 +612,7 @@ const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculat
                                 errorId="mobile-number-error"
                                 describedBy={mobileNumberDescribedBy}
                                 ariaInvalid={!!errors.mobile_number}
-                                required={true}
+                                required={mobileContactRequired}
                                 error={errors.mobile_number?.message}
                             />
                         )}
@@ -645,6 +652,7 @@ const PersonalRegistrationForms = ({ designation, setFormData, handleAgeCalculat
                                 placeholder="Relative's Mobile Number"
                                 maxLength={10}
                                 minLength={10}
+                                required={requirePatientContactNumber && data.contact_pointer === 'relative'}
                             />
                         </>
                     )}

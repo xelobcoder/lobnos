@@ -33,6 +33,7 @@ export interface SuspendedBillingDraft {
      isPromo?: boolean;
      promoCode?: string | null;
      additionalInfo?: string;
+     referringHistory?: string;
      status?: string;
      notes?: string | null;
 }
@@ -77,6 +78,7 @@ export function buildSuspendedBillingDraft(data: MultiBillingData, notes: string
           isPromo: data.isPromo,
           promoCode: data.promoCode == null ? null : String(data.promoCode),
           additionalInfo: data.additionalInfo,
+          referringHistory: data.referringHistory,
           status: data.status,
           notes: notes.trim() || null,
      };
@@ -206,6 +208,7 @@ export async function resumeSuspendedBilling(
                nhismembershipid: draft.nhismembershipid,
                claimscheckcode: draft.claimscheckcode,
                additionalInfo: draft.additionalInfo || '',
+               referringHistory: draft.referringHistory || '',
                status: draft.status,
                includeServices: Boolean(draft.includeServices || draft.selectedServiceIds.length),
                isPackageUsed: draft.isPackageUsed,

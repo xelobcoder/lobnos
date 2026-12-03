@@ -35,6 +35,13 @@ test('atomic conversion endpoints are not assigned ordinary submission identitie
  const h=validator();await h.submit({...base(),billingRequestId:42});assert.equal(h.calls[0].request_key,undefined);
  await h.submit({...base(),appointmentId:9});assert.equal(h.calls[1].request_key,undefined);
 });
+test('doctor history is submitted separately from the billing note on all billing paths',async()=>{
+ const h=validator();
+ for(const path of [{},{appointmentId:9},{billingRequestId:42},{isAdjustment:1,adjustmentType:'addition'}]){
+  await h.submit({...base(),...path,referringHistory:'Doctor referral',additionalinformation:'Billing note'});
+ }
+ for(const call of h.calls){assert.equal(call.referringHistory,'Doctor referral');assert.equal(call.additionalinformation,'Billing note');}
+});
 test('unavailable browser retry storage blocks posting with actionable guidance',async()=>{
  const h=validator({storage:{getItem(){throw Error('Storage disabled');}}});
  const response=await h.submit(base());assert.equal(response.status,false);assert.match(response.message,/Allow browser session storage/);assert.equal(h.calls.length,0);
