@@ -199,11 +199,17 @@ export const handleSubmitForm = async (
 				...(isWorkflowAppointmentType(data.appointment_type) && Array.isArray(data.service_ids) && data.service_ids.length
 					? { service_ids: data.service_ids.map(Number) }
 					: {}),
-				practioner: typeof data.practioner === 'object' ? (data.practioner.employeeid ?? data.practioner) : data.practioner,
+				practioner: typeof data.practioner === 'object' && data.practioner !== null
+					? Number(data.practioner.employeeid)
+					: Number(data.practioner),
 				preference: (data.preference as OptionType)?.value ?? data.preference,
 				purpose: data.purpose,
 				title: data.title
 			};
+			if (!Number.isSafeInteger(request_data.practioner) || request_data.practioner <= 0) {
+				toast.error("Choose a valid healthcare practitioner before scheduling.", { position: "top-center" });
+				return false;
+			}
 			// Validate required fields
 			const missingFields = validateAppointmentData(request_data);
 			if (missingFields.length > 0) {
@@ -333,15 +339,22 @@ export const prevAppointmentClient = async (
 
 
 export const onChangePractioner = async (
-	details: Practitioner,
+	details: Practitioner | null,
 	setAppointment: (data: AppointmentData) => void,
 	appointment: AppointmentData,
 	m: (slots: string[]) => void,
 	a: (slots: string[]) => void,
 	e: (slots: string[]) => void
 ): Promise<void> => {
-	const { employeeid } = details;
-	setAppointment({ ...appointment, practioner: details });
+	const employeeid = Number(details?.employeeid);
+	if (!details || !Number.isSafeInteger(employeeid) || employeeid <= 0) {
+		setAppointment({ ...appointment, practioner: { name: "", role: "" } });
+		m([]);
+		a([]);
+		e([]);
+		return;
+	}
+	setAppointment({ ...appointment, practioner: { ...details, employeeid } });
 	const slots = await customFetch(`appointments/practioner/slots?employeeid=${employeeid}`);
 	const morning: string[] = [];
 	const evening: string[] = [];

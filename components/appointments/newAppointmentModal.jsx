@@ -22,9 +22,9 @@ import { customFetch, getInstitutionUsers, reactSelectCustomStyles } from "../Au
 import SpinningLoading from "../accessories/UIAccessories/spinningLoading";
 import { useSearchParams } from "next/navigation";
 import AppointmentSlots from "./DisplayAppointmentSlot";
-import { ToastContainer, toast } from "react-toastify";
-import { Container } from "react-bootstrap";
+import { toast } from "react-toastify";
 import { useApplication } from "../Auth/useApplicationContext";
+import styles from "./booking.module.css";
 
 export default function NewAppointment() {
 	const [appointment, setAppointment] = useState(APPOINTMENT_DEFAULT_DATA);
@@ -49,6 +49,27 @@ export default function NewAppointment() {
 	const workflowType = isWorkflowAppointmentType(appointment.appointment_type) ? appointment.appointment_type : null;
 	const selectedServices = services.filter((service) => (appointment.service_ids || []).includes(service.id));
 	const selectedTotal = selectedServices.reduce((sum, service) => sum + (Number(service.price) || 0), 0);
+	const selectedLead = leads.find((lead) => String(lead.id) === String(appointment.lead_id));
+	const selectedContact = contactType === "patient"
+		? [patient.firstname, patient.middlename, patient.lastname].filter(Boolean).join(" ").trim() || (patient.patientid ? `Patient #${patient.patientid}` : "No patient selected")
+		: selectedLead
+			? [selectedLead.firstname, selectedLead.lastname].filter(Boolean).join(" ").trim() || selectedLead.company_name || selectedLead.contact_person || `Lead #${selectedLead.id}`
+			: "No lead selected";
+	const appointmentTypeLabel = {
+		consultation: "Consultation",
+		laboratory: "Laboratory",
+		ultrasound: "Ultrasound",
+		follow_up: "CRM follow-up"
+	}[appointment.appointment_type] || "Consultation";
+	const appointmentDateLabel = appointment.appointment_date instanceof Date && !Number.isNaN(appointment.appointment_date.getTime())
+		? appointment.appointment_date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+		: "Choose a date";
+	const appointmentDurationLabel = typeof appointment.duration === "object" && appointment.duration
+		? appointment.duration.label
+		: `${appointment.duration} minutes`;
+	const preferenceLabel = typeof appointment.preference === "object" && appointment.preference
+		? appointment.preference.label
+		: appointment.preference;
 
 	useEffect(() => {
 		if (!workflowType) {
@@ -142,205 +163,256 @@ export default function NewAppointment() {
 	};
 
 	return (
-		<>
-			<section>
-				<div className="d-flex justify-content-between my-2">
-
-				</div>
-				<Container>
-					<div className="col-6 mb-3">
-						<label htmlFor="appointment-type">Appointment workflow</label>
-						<select
-							id="appointment-type"
-							className="form-select"
-							value={appointment.appointment_type || "consultation"}
-							onChange={(event) => setAppointment({
-								...appointment,
-								appointment_type: event.target.value,
-								billingid: null,
-								service_ids: []
-							})}>
-							<option value="consultation">Consultation</option>
-							<option value="laboratory">Laboratory</option>
-							<option value="ultrasound">Ultrasound</option>
-							<option value="follow_up">CRM follow-up</option>
-						</select>
-					</div>
-					<div className="col-6 mb-3">
-						<label htmlFor="appointment-contact-type">Link appointment to</label>
-						<select
-							id="appointment-contact-type"
-							className="form-select"
-							value={contactType}
-							onChange={(event) => {
-								setContactType(event.target.value);
-								setPatient(patientData);
-								setAppointment((current) => ({
-									...current,
-									patientid: null,
-									lead_id: null,
-									billingid: null
-								}));
-							}}>
-							<option value="patient">Patient</option>
-							<option value="lead">CRM lead</option>
-						</select>
-					</div>
-					<div className="col-6">
-						{contactType === "patient" ? (
-							<PatientFiltering getSelectedPatient={getSelectedPatient} isDisabled={disableFilter} />
-						) : (
-							<div className="form-row mb-3">
-								<label htmlFor="appointment-lead">CRM lead</label>
+		<section className={styles.booking}>
+			<div className={styles.layout}>
+				<div className={styles.sections}>
+					<section className={styles.panel}>
+						<div className={styles.sectionHeading}>
+							<span className={styles.step}>01</span>
+							<div>
+								<h2>Appointment setup</h2>
+								<p>Choose the workflow and who this booking is for.</p>
+							</div>
+						</div>
+						<div className={styles.fields}>
+							<div className={styles.field}>
+								<label htmlFor="appointment-type">Appointment workflow</label>
 								<select
-									id="appointment-lead"
+									id="appointment-type"
 									className="form-select"
-									value={appointment.lead_id || ""}
-									onChange={(event) => setAppointment({ ...appointment, lead_id: event.target.value ? Number(event.target.value) : null })}>
-									<option value="">Select a lead</option>
-									{leads.map((lead) => (
-										<option key={lead.id} value={lead.id}>
-											{[lead.firstname, lead.lastname].filter(Boolean).join(" ") || lead.company_name || lead.contact_person || `Lead #${lead.id}`}
-										</option>
-									))}
-								</select>
-								{leads.length === 0 && <small className="text-muted">No CRM leads were found for your account.</small>}
-							</div>
-						)}
-						{workflowType && (
-							<div className="form-row mb-3">
-								<label htmlFor="appointment-services">
-									{workflowType === "ultrasound" ? "Ultrasound scans" : "Laboratory tests"} to perform
-								</label>
-								<Autocomplete
-									inputId="appointment-services"
-									isMulti
-									isLoading={loadingServices}
-									styles={reactSelectCustomStyles}
-									options={services}
-									value={selectedServices}
-									getOptionLabel={(option) => `${option.name} — ${Number(option.price || 0).toFixed(2)}`}
-									getOptionValue={(option) => String(option.id)}
-									onChange={(values) => setAppointment({
-										...appointment,
-										service_ids: (values || []).map((value) => value.id)
-									})}
-									placeholder={loadingServices ? "Loading services…" : "Select services"} />
-								<small className="text-muted">
-									{selectedServices.length
-										? `${selectedServices.length} selected · estimated ${selectedTotal.toFixed(2)} (final price is set at billing)`
-										: "Select the services to perform. They prefill the bill when the appointment is opened in the workflow."}
-								</small>
-							</div>
-						)}
-						{contactType === "patient" && (appointment.appointment_type === "laboratory" || appointment.appointment_type === "ultrasound") && (
-							<div className="form-row mb-3">
-								<label htmlFor="appointment-billing">Billing ID (optional)</label>
-								<input
-									id="appointment-billing"
-									type="number"
-									min="1"
-									className="form-control"
-									value={appointment.billingid || ""}
+									value={appointment.appointment_type || "consultation"}
 									onChange={(event) => setAppointment({
 										...appointment,
-										billingid: event.target.value ? Number(event.target.value) : null
-									})} />
-								<small className="text-muted">Link the lab or ultrasound booking to an existing patient billing record.</small>
+										appointment_type: event.target.value,
+										billingid: null,
+										service_ids: []
+									})}>
+									<option value="consultation">Consultation</option>
+									<option value="laboratory">Laboratory</option>
+									<option value="ultrasound">Ultrasound</option>
+									<option value="follow_up">CRM follow-up</option>
+								</select>
 							</div>
-						)}
-					</div>
-					<div >
-						<div className="col-6">
-							{/* <div>{selected && <PatientInfo patientdata={patient} />}</div> */}
-							<div className="form-row w-100 mb-3">
-								<label>Date of Appointment</label>
-								<br />
-								<div>
-									<DatePicker
-										className="custom-input"
-										selected={appointment.appointment_date}
-										onChange={(date) => setAppointment({ ...appointment, appointment_date: date })} />
-								</div>
+							<div className={styles.field}>
+								<label htmlFor="appointment-contact-type">Link appointment to</label>
+								<select
+									id="appointment-contact-type"
+									className="form-select"
+									value={contactType}
+									onChange={(event) => {
+										setContactType(event.target.value);
+										setPatient(patientData);
+										setAppointment((current) => ({
+											...current,
+											patientid: null,
+											lead_id: null,
+											billingid: null
+										}));
+									}}>
+									<option value="patient">Patient</option>
+									<option value="lead">CRM lead</option>
+								</select>
 							</div>
-							<div className="form-row mb-3">
-								<label>Consulting Healthcare Practitioner</label>
-								<div>
+							<div className={`${styles.field} ${styles.spanAll}`}>
+								{contactType === "patient" ? (
+									<>
+										<span className={styles.fieldLabel}>Select a patient</span>
+										<PatientFiltering getSelectedPatient={getSelectedPatient} isDisabled={disableFilter} />
+									</>
+								) : (
+									<>
+										<label htmlFor="appointment-lead">Select a CRM lead</label>
+										<select
+											id="appointment-lead"
+											className="form-select"
+											value={appointment.lead_id || ""}
+											onChange={(event) => setAppointment({ ...appointment, lead_id: event.target.value ? Number(event.target.value) : null })}>
+											<option value="">Select a lead</option>
+											{leads.map((lead) => (
+												<option key={lead.id} value={lead.id}>
+													{[lead.firstname, lead.lastname].filter(Boolean).join(" ") || lead.company_name || lead.contact_person || `Lead #${lead.id}`}
+												</option>
+											))}
+										</select>
+										{leads.length === 0 && <small className={styles.help}>No CRM leads were found for your account.</small>}
+									</>
+								)}
+							</div>
+							{workflowType && (
+								<div className={`${styles.field} ${styles.spanAll}`}>
+									<label htmlFor="appointment-services">
+										{workflowType === "ultrasound" ? "Ultrasound scans" : "Laboratory tests"} to perform
+									</label>
 									<Autocomplete
+										inputId="appointment-services"
+										isMulti
+										isLoading={loadingServices}
 										styles={reactSelectCustomStyles}
-										value={appointment.practioner}
-										onChange={(value) => {
-											onChangePractioner(value, setAppointment, appointment, setMorning, setAfternoon, setEvening);
-										}}
-										options={employees || []}
-										getOptionLabel={(option) => <span className="text-uppercase">{option.username}</span>}
-										getOptionValue={(option) => option.username} />
-									{isloadingEmployees && <SpinningLoading color="text-dark" />}
+										options={services}
+										value={selectedServices}
+										getOptionLabel={(option) => `${option.name} — ${Number(option.price || 0).toFixed(2)}`}
+										getOptionValue={(option) => String(option.id)}
+										onChange={(values) => setAppointment({
+											...appointment,
+											service_ids: (values || []).map((value) => value.id)
+										})}
+										placeholder={loadingServices ? "Loading services…" : "Select services"} />
+									<small className={styles.help}>
+										{selectedServices.length
+											? `${selectedServices.length} selected · estimated ${selectedTotal.toFixed(2)} (final price is set at billing)`
+											: "Selected services will prefill the bill when this appointment is opened in the workflow."}
+									</small>
 								</div>
+							)}
+							{contactType === "patient" && (appointment.appointment_type === "laboratory" || appointment.appointment_type === "ultrasound") && (
+								<div className={`${styles.field} ${styles.spanAll}`}>
+									<label htmlFor="appointment-billing">Billing ID <span className={styles.optional}>Optional</span></label>
+									<input
+										id="appointment-billing"
+										type="number"
+										min="1"
+										className="form-control"
+										value={appointment.billingid || ""}
+										onChange={(event) => setAppointment({
+											...appointment,
+											billingid: event.target.value ? Number(event.target.value) : null
+										})} />
+									<small className={styles.help}>Link this booking to an existing patient billing record.</small>
+								</div>
+							)}
+						</div>
+					</section>
+
+					<section className={styles.panel}>
+						<div className={styles.sectionHeading}>
+							<span className={styles.step}>02</span>
+							<div>
+								<h2>Appointment details</h2>
+								<p>Add the practitioner, date and details for the visit.</p>
 							</div>
-							<div className="form-row mb-3">
-								<label>Title of Appointment</label>
-								<input
-									value={appointment.title}
-									onChange={(e) => setAppointment({ ...appointment, title: e.target.value })}
-									type="text"
-									className="custom-input" />
+						</div>
+						<div className={styles.fields}>
+							<div className={styles.field}>
+								<label htmlFor="appointment-date">Date of appointment</label>
+								<DatePicker
+									id="appointment-date"
+									className="custom-input"
+									selected={appointment.appointment_date}
+									onChange={(date) => setAppointment({ ...appointment, appointment_date: date })} />
 							</div>
-							<div className="form-row mb-3">
-								<label>Brief Description/Purpose</label>
-								<textarea
-									rows={5}
-									className="form-control"
-									value={appointment.purpose}
-									onChange={(e) => setAppointment({ ...appointment, purpose: e.target.value })} />
-							</div>
-							<div className="form-row">
-								<label>Duration (minutes)</label>
+							<div className={styles.field}>
+								<label htmlFor="appointment-practitioner">Healthcare practitioner</label>
 								<Autocomplete
+									inputId="appointment-practitioner"
+									styles={reactSelectCustomStyles}
+									value={appointment.practioner}
+									onChange={(value) => {
+										onChangePractioner(value, setAppointment, appointment, setMorning, setAfternoon, setEvening);
+									}}
+									options={employees || []}
+									getOptionLabel={(option) => <span className="text-uppercase">{option.username}</span>}
+									getOptionValue={(option) => String(option.employeeid)} />
+								{isloadingEmployees && <SpinningLoading color="text-dark" />}
+							</div>
+							<div className={styles.field}>
+								<label htmlFor="appointment-title">Title of appointment</label>
+								<input
+									id="appointment-title"
+									value={appointment.title}
+									onChange={(event) => setAppointment({ ...appointment, title: event.target.value })}
+									type="text"
+									className="form-control" />
+							</div>
+							<div className={styles.field}>
+								<label htmlFor="appointment-duration">Duration</label>
+								<Autocomplete
+									inputId="appointment-duration"
 									styles={reactSelectCustomStyles}
 									getOptionLabel={(option) => option.label}
 									value={appointment.duration}
 									onChange={(value) => setAppointment({ ...appointment, duration: value })}
 									options={durationOptions} />
 							</div>
-						</div>
-						<div className="col-6">
-							<div className="form-row mb-3">
-								<label>Preference</label>
+							<div className={`${styles.field} ${styles.spanAll}`}>
+								<label htmlFor="appointment-purpose">Brief description / purpose</label>
+								<textarea
+									id="appointment-purpose"
+									rows={3}
+									className="form-control"
+									value={appointment.purpose}
+									onChange={(event) => setAppointment({ ...appointment, purpose: event.target.value })} />
+							</div>
+							<div className={styles.field}>
+								<label htmlFor="appointment-preference">Preference</label>
 								<Autocomplete
+									inputId="appointment-preference"
 									value={appointment.preference}
 									styles={reactSelectCustomStyles}
-									getOptionLabel={(options) => options.label}
+									getOptionLabel={(option) => option.label}
 									onChange={(value) => setAppointment({ ...appointment, preference: value })}
 									options={preferenceOptions} />
-
 							</div>
-							<div className="form-row">
-								<label>Invite Method</label>
+							<div className={styles.field}>
+								<label htmlFor="appointment-invite-method">Invite method</label>
 								<Autocomplete
+									inputId="appointment-invite-method"
 									styles={reactSelectCustomStyles}
 									value={appointment.inviteMethod}
-									getOptionLabel={(options) => options.label}
+									getOptionLabel={(option) => option.label}
 									onChange={(value) => setAppointment({ ...appointment, inviteMethod: value })}
 									options={inviteMethod} />
 							</div>
-							<div className="form-row my-2">
-								{<AppointmentSlots handleClick={handleSlotClick} title={"Morning"} appointment={appointment} slot={morning} />}
-								{<AppointmentSlots handleClick={handleSlotClick} title={"Afternoon"} appointment={appointment} slot={afternoon} />}
-								{<AppointmentSlots handleClick={handleSlotClick} title={"Evening"} appointment={appointment} slot={evening_slots} />}
-							</div>
-							<button
-								type="button"
-								disabled={submitting || (morning.length === 0 && afternoon.length === 0 && evening_slots.length === 0)}
-								onClick={(ev) => {
-									handleFormSubmit(ev);
-								}}
-								className="btn btn-primary mt-3">
-								{submitting ? "Scheduling…" : "Schedule Appointment"}
-							</button>
 						</div>
+					</section>
+
+					<section className={`${styles.panel} ${styles.availability}`}>
+						<div className={styles.sectionHeading}>
+							<span className={styles.step}>03</span>
+							<div>
+								<h2>Choose an available time</h2>
+								<p>Select one of the available slots for your chosen date.</p>
+							</div>
+						</div>
+						<div className={styles.slots}>
+							<AppointmentSlots handleClick={handleSlotClick} title="Morning" appointment={appointment} slot={morning} />
+							<AppointmentSlots handleClick={handleSlotClick} title="Afternoon" appointment={appointment} slot={afternoon} />
+							<AppointmentSlots handleClick={handleSlotClick} title="Evening" appointment={appointment} slot={evening_slots} />
+						</div>
+					</section>
+				</div>
+
+				<aside className={`${styles.panel} ${styles.summary}`} aria-label="Appointment summary">
+					<div>
+						<span className={styles.eyebrow}>Review before booking</span>
+						<h2>Appointment summary</h2>
 					</div>
-				</Container>
-			</section></>
+					<div className={styles.summaryType}>{appointmentTypeLabel}</div>
+					<dl className={styles.summaryList}>
+						<div><dt>For</dt><dd>{selectedContact}</dd></div>
+						<div><dt>Date</dt><dd>{appointmentDateLabel}</dd></div>
+						<div><dt>Time</dt><dd>{appointment.appointment_time || "Choose a time"}</dd></div>
+						<div><dt>Practitioner</dt><dd>{appointment.practioner?.username || appointment.practioner?.name || "Not selected"}</dd></div>
+						<div><dt>Duration</dt><dd>{appointmentDurationLabel}</dd></div>
+						{workflowType && <div><dt>Services</dt><dd>{selectedServices.length ? `${selectedServices.length} selected` : "None selected"}</dd></div>}
+						<div><dt>Preference</dt><dd>{preferenceLabel || "Not set"}</dd></div>
+					</dl>
+					{workflowType && selectedServices.length > 0 && (
+						<div className={styles.estimate}>
+							<span>Estimated services total</span>
+							<strong>{selectedTotal.toFixed(2)}</strong>
+							<small>Final price is confirmed during billing.</small>
+						</div>
+					)}
+					<button
+						type="button"
+						disabled={submitting || (morning.length === 0 && afternoon.length === 0 && evening_slots.length === 0)}
+						onClick={handleFormSubmit}
+						className={styles.primaryAction}>
+						{submitting ? "Scheduling…" : "Schedule appointment"}
+					</button>
+					<p className={styles.summaryNote}>Review the details above and select a time slot before scheduling.</p>
+				</aside>
+			</div>
+		</section>
 	);
 }

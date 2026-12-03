@@ -14,6 +14,7 @@ export type EventSetting = {
      whatsappEnabled: boolean;
      inAppEnabled: boolean;
      defaultTemplateId: number | null;
+     defaultSmsTemplateId: number | null;
 };
 
 export type NotificationTemplate = {
@@ -22,6 +23,7 @@ export type NotificationTemplate = {
      eventCode?: string;
      event_id?: number;
      eventId?: number;
+     channel?: 'email' | 'sms';
      template_name?: string;
      templateName?: string;
      subject?: string;
@@ -80,6 +82,7 @@ export const defaultEventSettings: EventSetting = {
      whatsappEnabled: false,
      inAppEnabled: true,
      defaultTemplateId: null,
+     defaultSmsTemplateId: null,
 };
 
 export function extractTemplateVariables(text: string) {
@@ -92,6 +95,7 @@ export function mapTemplate(item: NotificationTemplate) {
           id: item.id,
           eventCode: item.eventCode ?? item.event_code ?? '',
           eventId: item.eventId ?? item.event_id,
+          channel: item.channel ?? 'email',
           templateName: item.templateName ?? item.template_name ?? '',
           subject: item.subject ?? '',
           htmlBody: item.htmlBody ?? item.html_body ?? '',
@@ -130,6 +134,7 @@ export async function loadEventSettings(eventCode: string) {
           whatsappEnabled: [true, 1, '1', 'true'].includes(source.whatsappEnabled ?? source.whatsapp_enabled ?? false),
           inAppEnabled: [true, 1, '1', 'true'].includes(source.inAppEnabled ?? source.in_app_enabled ?? true),
           defaultTemplateId: (source.defaultTemplateId ?? source.default_template_id) == null ? null : Number(source.defaultTemplateId ?? source.default_template_id),
+          defaultSmsTemplateId: (source.defaultSmsTemplateId ?? source.default_sms_template_id) == null ? null : Number(source.defaultSmsTemplateId ?? source.default_sms_template_id),
      } as EventSetting;
 }
 

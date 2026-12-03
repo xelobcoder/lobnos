@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { customFetch } from '../../../components/Auth/customFetch';
 import dayjs from 'dayjs';
-import { Badge } from 'react-bootstrap';
+import { Badge, Modal } from 'react-bootstrap';
 import { fetchServerSideAppointments } from '../../../components/serverActions/ActionFiltering';
 import { useApplication } from '../../../components/Auth/useApplicationContext';
 import Loader from '../../../components/isLoading';
@@ -12,12 +12,14 @@ import PrimeTable from '../../../components/accessories/Datatables/PrimeTable';
 import AppointmentModal from '../../../components/appointments/AppointmentModal';
 import SmsReminderModal from '../../../components/appointments/SmsReminderModal';
 // import EmailReminderModal from '../../../components/appointments/EmailReminderModal';
-import { RiMessage2Fill, RiMailFill, RiPhoneFill } from '@remixicon/react';
+import { RiCalendarEventLine, RiMessage2Fill, RiMailFill, RiPhoneFill } from '@remixicon/react';
+import styles from './appointment-list.module.css';
 
 
 type Appointment = {
     refid: number;
     patientid: number;
+    lead_id?: number | null;
     duration: number;
     status: string;
     appointment_time: string;
@@ -69,6 +71,7 @@ export default function AppointmentList() {
     const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
     const [showReminderModal, setShowReminderModal] = useState(false);
     const [showSmsModal, setShowSmsModal] = useState(false);
+    const [purposeTarget, setPurposeTarget] = useState<Appointment | null>(null);
     // const [showEmailModal, setShowEmailModal] = useState(false);
     const [reminderMode, setReminderMode] = useState<'sms' | 'email' | 'phone' | ''>('');
     const [reminderTarget, setReminderTarget] = useState<Appointment | null>(null);
@@ -111,6 +114,11 @@ export default function AppointmentList() {
         `${rowData.designation || ''} ${rowData.firstname || ''} ${rowData.lastname || ''}`.trim()
     );
 
+    const appointmentPersonTemplate = (rowData: Appointment) => (
+        patientBodyTemplate(rowData) ||
+        (rowData.patientid ? `Patient #${rowData.patientid}` : rowData.lead_id ? `Lead #${rowData.lead_id}` : 'Patient details unavailable')
+    );
+
     const contactBodyTemplate = (rowData: Appointment) => (
         rowData.inviteMethod?.toLowerCase() === 'sms'
             ? rowData.appointment_sms_phone ?? '-'
@@ -121,16 +129,67 @@ export default function AppointmentList() {
 
     const columns = [
         { Header: 'Ref ID', accessor: 'refid' },
-        { Header: 'Patient', accessor: 'patient', Cell: ({ row }: any) => patientBodyTemplate(row.original) },
-        { Header: 'Contact', accessor: 'contact', Cell: ({ row }: any) => contactBodyTemplate(row.original) },
-        { Header: 'Duration', accessor: 'duration', Cell: ({ value }: any) => `${value} mins` },
+        {
+            Header: 'Patient & contact',
+            accessor: 'patient',
+            Cell: ({ row }: any) => (
+                <div className={styles.patientContact}>
+                <strong className={styles.patientName}>{appointmentPersonTemplate(row.original)}</strong>
+                    <span className={styles.patientPhone}>{contactBodyTemplate(row.original)}</span>
+                </div>
+            ),
+        },
         { Header: 'Status', accessor: 'status', Cell: ({ row }: any) => statusBodyTemplate(row.original) },
-        { Header: 'Appointment Date', accessor: 'appointment_date', Cell: ({ value }: any) => dayjs(value).format('DD MMM YYYY') },
+        {
+            Header: 'Appointment date & duration',
+            accessor: 'appointment_date',
+            Cell: ({ row }: any) => (
+                <div className={styles.scheduleDetails}>
+                    <strong>{dayjs(row.original.appointment_date).format('DD MMM YYYY')}</strong>
+                    <span>{row.original.duration ? `${row.original.duration} mins` : 'Duration not set'}</span>
+                </div>
+            ),
+        },
         { Header: 'Time', accessor: 'appointment_time' },
-        { Header: 'Purpose', accessor: 'purpose' },
-        { Header: 'Title', accessor: 'title' },
-        { Header: 'Preference', accessor: 'preference' },
-        { Header: 'Invite Method', accessor: 'inviteMethod' },
+        {
+            Header: 'Title & purpose',
+            accessor: 'purpose',
+            Cell: ({ row }: any) => {
+                const title = String(row.original.title || '').trim();
+                const purpose = String(row.original.purpose || '').trim();
+                return (
+                    <div className={styles.appointmentSummary}>
+                        <span className={styles.appointmentTitle}>{title || 'Untitled appointment'}</span>
+                        <button
+                            type="button"
+                            className={styles.purposePreview}
+                            onClick={() => purpose && setPurposeTarget(row.original)}
+                            disabled={!purpose}
+                            aria-label={`Read full purpose for appointment ${row.original.refid}`}
+                            title={purpose ? 'Open the full appointment purpose' : undefined}>
+                            <span className={styles.purposeText}>{purpose || 'No purpose provided'}</span>
+                            {purpose && <span className={styles.readMore}>Read more</span>}
+                        </button>
+                    </div>
+                );
+            },
+        },
+        {
+            Header: 'Invite & preference',
+            accessor: 'inviteMethod',
+            Cell: ({ row }: any) => (
+                <div className={styles.invitationDetails}>
+                    <div>
+                        <span className={styles.detailLabel}>Invite</span>
+                        <strong className={styles.inviteValue}>{row.original.inviteMethod || 'Not set'}</strong>
+                    </div>
+                    <div>
+                        <span className={styles.detailLabel}>Preference</span>
+                        <strong className={styles.preferenceValue}>{row.original.preference || 'Not set'}</strong>
+                    </div>
+                </div>
+            ),
+        },
         {
             Header: 'Actions',
             accessor: 'actions',
@@ -227,9 +286,27 @@ export default function AppointmentList() {
 
 
     return (
-        <div className="">
-            <h4 className="mb-4">All Appointments</h4>
-            <PrimeTable column={columns} data={appointments} filtering={true} handleSeverSideProcessing={fetchServerSideAppointments} serverSideFiltering={true} />
+        <main className={styles.page}>
+            <header className={styles.header}>
+                <div className={styles.heading}>
+                    <span className={styles.headerIcon}><RiCalendarEventLine size={24} aria-hidden="true" /></span>
+                    <div>
+                        <span className={styles.eyebrow}>Appointments / Records</span>
+                        <h1>Appointment list</h1>
+                        <p>Review scheduled visits, update details, and follow up with patients.</p>
+                    </div>
+                </div>
+                <span className={styles.recordCount}>{appointments.length} on this page</span>
+            </header>
+            <section className={styles.tablePanel} aria-label="Scheduled appointments">
+                <div className={styles.tableHeader}>
+                    <div>
+                        <h2>Scheduled appointments</h2>
+                        <p>Long purposes are shortened in the table. Select one to read it in full.</p>
+                    </div>
+                </div>
+                <PrimeTable column={columns} data={appointments} filtering={true} handleSeverSideProcessing={fetchServerSideAppointments} serverSideFiltering={true} />
+            </section>
             <AppointmentModal
                 show={showModal}
                 onHide={() => setShowModal(false)}
@@ -256,6 +333,34 @@ export default function AppointmentList() {
                 onSend={() => setShowSmsModal(false)}
                 disableSend={sendType === 'schedule' && !scheduleDate}
             />
-        </div>
+            <Modal show={!!purposeTarget} onHide={() => setPurposeTarget(null)} centered size="lg" aria-labelledby="appointment-purpose-title">
+                <Modal.Header closeButton className={styles.modalHeader}>
+                    <div>
+                        <span className={styles.modalEyebrow}>Appointment #{purposeTarget?.refid}</span>
+                        <Modal.Title id="appointment-purpose-title">Appointment details</Modal.Title>
+                    </div>
+                </Modal.Header>
+                <Modal.Body className={styles.modalBody}>
+                    <div className={styles.purposeDetails}>
+                        <div>
+                            <span>Patient</span>
+                            <strong>{purposeTarget ? appointmentPersonTemplate(purposeTarget) : ''}</strong>
+                        </div>
+                        <div>
+                            <span>Date and time</span>
+                            <strong>{purposeTarget ? `${dayjs(purposeTarget.appointment_date).format('DD MMM YYYY')} · ${purposeTarget.appointment_time || 'Time not set'}` : ''}</strong>
+                        </div>
+                        <div>
+                            <span>Title</span>
+                            <strong>{purposeTarget?.title || 'Untitled appointment'}</strong>
+                        </div>
+                    </div>
+                    <p className={styles.fullPurpose}>{purposeTarget?.purpose || 'No purpose provided'}</p>
+                </Modal.Body>
+                <Modal.Footer>
+                    <button type="button" className={styles.closeButton} onClick={() => setPurposeTarget(null)}>Close</button>
+                </Modal.Footer>
+            </Modal>
+        </main>
     );
 }
