@@ -54,6 +54,7 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 	const isPinShared = Boolean(globalPin);
 	const effectivePin = isPinShared ? globalPin : pin;
 	const [showValidationModal, setShowValidationModal] = useState(false);
+	const [showPostSaveValidationPrompt, setShowPostSaveValidationPrompt] = useState(false);
 	const [requiresRevalidation, setRequiresRevalidation] = useState(false);
 	const [resultDeliveryPreference, setResultEntryPreference] = useState({
 		requested_mode: "HardCopy", requested_mode_detail: "",
@@ -222,7 +223,7 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 					if (!(amrDirty && !includeAmr) && typeof onSaved === "function") onSaved();
 					void refreshPersistedReport().catch(() => {});
 					// A delayed retry may refer to a revision superseded by another editor.
-					if (!response.replayed && !(amrDirty && !includeAmr)) setShowValidationModal(true);
+					if (!response.replayed && !(amrDirty && !includeAmr)) setShowPostSaveValidationPrompt(true);
 				} else {
 					if (includeAmr && response.code === "AMR_DISABLED") {
 						void refreshAmr();
@@ -411,6 +412,14 @@ export default function CreateTestRule({ clientdata, onSaved, onNavigate }) {
 					</div>
 				</div>
 			</section>
+			<Modal show={showPostSaveValidationPrompt} onHide={() => setShowPostSaveValidationPrompt(false)} centered>
+				<Modal.Header closeButton><Modal.Title>Result saved</Modal.Title></Modal.Header>
+				<Modal.Body>Would you like to validate {testname} now, or continue entering results?</Modal.Body>
+				<Modal.Footer>
+					<Button variant="outline-secondary" onClick={() => setShowPostSaveValidationPrompt(false)}>Continue entering results</Button>
+					<Button variant="primary" onClick={() => { setShowPostSaveValidationPrompt(false); setShowValidationModal(true); }}>Validate now</Button>
+				</Modal.Footer>
+			</Modal>
             {showValidationModal && <ValidationModal show selectedAscension={{ascensionid, id:testid, name:testname, patientid: Number(String(patientid).slice(50)), billingid: Number(String(billingid).slice(70))}} isBulk={false} onClose={() => {setShowValidationModal(false);setWorkflowRevision(value => value + 1);}} />}
 
 			<style jsx>{`

@@ -41,8 +41,8 @@ const files = [
 function render(file, item, settings) {
     const isMultiple = file.includes('/multiple/');
     const states = isMultiple
-        ? [[{ patient: { patientid: 4, billingid: 3 }, tests: [item], loading: false }], 0, 1, { 1: { csvid: 'token', ptid: 'token' } }, new Set([3]), '', null]
-        : [[item], false, false, '', 1, [1], '', '', { 1: { csvid: 'token', ptid: 'token' } }, null];
+        ? [[{ patient: { patientid: 4, billingid: 3 }, tests: Array.isArray(item) ? item : [item], loading: false }], 0, 1, { 1: { csvid: 'token', ptid: 'token' } }, new Set([3]), '', null]
+        : [Array.isArray(item) ? item : [item], false, false, '', 1, [1], '', '', { 1: { csvid: 'token', ptid: 'token' } }, null];
     let index = 0;
     const component = load(file, name => {
         if (name === 'react') return { ...React, useState: () => [states[index++], noop], useEffect: noop };
@@ -54,6 +54,17 @@ function render(file, item, settings) {
     }).default;
     return component();
 }
+
+test('visit page offers bulk validation as soon as any result is entered, and limits the batch to eligible entered results', () => {
+    const entered = { ...base, resultEntryEnd: '2026-11-06', isapproved: 0 };
+    const pending = { ...base, ascension_id: 2, resultEntryEnd: undefined, isapproved: 0 };
+    const tree = render(files[0], [entered, pending]);
+    const validate = nodes(tree, node => node.type === 'button' && text(node).trim() === 'Validate entered results');
+    assert.equal(validate.length, 1);
+    const bulkModal = nodes(tree, node => Array.isArray(node.props?.tests) && node.props.tests.length > 0);
+    assert.equal(bulkModal.length, 1);
+    assert.deepEqual(bulkModal[0].props.tests.map(item => item.ascensionid), [entered.ascension_id]);
+});
 
 test('workflow helper fails closed for missing server eligibility rather than inventing dates or acceptance', () => {
     assert.equal(helper.workflowFor().canEnterResults, false);

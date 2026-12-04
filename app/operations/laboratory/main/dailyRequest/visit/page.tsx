@@ -115,17 +115,16 @@ export default function ClientVisit() {
           applicationsettings?.settings?.pinOnResultEntry == 1 ||
           applicationsettings?.result?.isPinOnResultEntry == 1;
 
-     const allResultsCompleted =
-          Array.isArray(testAscensions) &&
-          testAscensions.length > 0 &&
-          testAscensions.every((item) => Boolean(item.resultEntryEnd));
-
      const allResultsValidated =
           Array.isArray(testAscensions) &&
           testAscensions.length > 0 &&
           testAscensions.every((item) =>
                isResultApproved(item)
           );
+
+     const enteredResultsToValidate = testAscensions.filter((item) =>
+          canValidateResult(item, applicationsettings?.settings)
+     );
 
      const validatedAscensionIds =
           allResultsValidated ? testAscensions.map((item) => item.ascension_id).join(',') : '';
@@ -311,14 +310,14 @@ export default function ClientVisit() {
                                                   <RiPrinterLine size={16} />
                                                   <span>Print all results</span>
                                              </button>
-                                             {allResultsCompleted && (
+                                             {enteredResultsToValidate.length > 0 && (
                                                   <button
                                                        className="btn btn-sm btn-success d-inline-flex align-items-center gap-1"
                                                        onClick={() => setWorkflow('bulkResultValidation')}
-                                                       title="Validate all entered results"
+                                                       title="Validate entered results"
                                                   >
                                                        <RiCheckLine size={16} />
-                                                       <span>Validate all</span>
+                                                       <span>Validate entered results</span>
                                                   </button>
                                              )}
                                              {allResultsValidated && validatedAscensionIds ? (
@@ -799,8 +798,7 @@ export default function ClientVisit() {
                     onSuccess={(shouldClose = true) => { loadTestTransactions(true); if (shouldClose) setWorkflow(null); }}
                     billingid={Number(billingid)}
                     patientid={patientid || ''}
-                    tests={testAscensions
-                         .filter(t => canValidateResult(t, applicationsettings?.settings))
+                    tests={enteredResultsToValidate
                          .map(t => ({ ascensionid: t.ascension_id, testid: t.testid, testname: t.test_name }))}
                />
                <style jsx>{`
