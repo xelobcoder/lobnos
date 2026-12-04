@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 const source = readFileSync(path.join(__dirname, '..', 'components', 'Expense', 'InvoiceListComponent.jsx'), 'utf8');
+const workspaceStyles = readFileSync(path.join(__dirname, '..', 'components', 'Expense', 'InvoiceWorkspace.module.css'), 'utf8');
 
 function nodes(tree, predicate) {
     if (tree == null || typeof tree !== 'object') return [];
@@ -24,6 +25,7 @@ function setup({ reverseAllowed = true, reversalResponse = { status: 'success', 
         invoice_number: 'INV-31',
         invoice_date: '2026-12-01',
         due_date: null,
+        created_on: '2026-12-01T22:01:01Z',
         total_amount: 25.1,
         tax_amount: 0,
         status: unpaid ? 'Approved' : 'Paid',
@@ -183,6 +185,35 @@ test('invoice overview uses the four colored patient-dashboard metric cards', as
     assert.equal(cards.length, 4);
     assert.deepEqual(cards.map(card => card.props['data-tone']), ['blue', 'green', 'orange', 'violet']);
     assert.equal(nodes(app.render(), node => node.props?.role === 'progressbar').length, 4);
+});
+
+test('invoice summary values use a smaller responsive size and wrap within cards', () => {
+    assert.match(workspaceStyles, /\.metricValue\s*\{[^}]*font-size:clamp\(1\.05rem,1\.6vw,1\.8rem\)/);
+    assert.match(workspaceStyles, /\.metricValue\s*\{[^}]*min-width:0;[^}]*overflow-wrap:anywhere;/);
+});
+
+test('invoice detail tables fit their sections and wrap long values', () => {
+    assert.match(workspaceStyles, /\.detailTable\s*\{[^}]*min-width:0;[^}]*table-layout:fixed;/);
+    assert.match(workspaceStyles, /\.detailTable td\s*\{[^}]*overflow-wrap:anywhere;/);
+    assert.doesNotMatch(workspaceStyles, /\.detailTable\s*\{[^}]*min-width:540px;/);
+});
+
+test('invoice details modal presents labeled information and keeps payment reversal actions', async () => {
+    const app = setup();
+    await app.startEffects();
+    const invoiceButton = nodes(app.render(), node => node.type === 'button' && node.props.children === 'INV-31')[0];
+    await invoiceButton.props.onClick();
+    await app.flush();
+
+    const tree = app.render();
+    const modal = nodes(tree, node => node.type?.name === 'Modal' && node.props.show === true)[0];
+    assert.equal(modal.props.size, 'xl');
+    assert.deepEqual(
+        nodes(modal, node => node.type === 'h3').map(node => node.props.children),
+        ['Invoice Information', 'Financial Details', 'Related Expenses', 'Payment & Reversal Details']
+    );
+    assert.equal(nodes(modal, node => node.type === 'h2' && node.props.children === 'INV-31').length, 1);
+    assert.equal(nodes(modal, node => node.type === 'button' && node.props.children === 'Reverse').length, 1);
 });
 
 test('reports a payment-source lookup failure instead of claiming access is missing', async () => {

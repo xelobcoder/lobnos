@@ -440,161 +440,161 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
                </section>
 
                {/* Invoice Detail Modal */}
-               <Modal fullscreen="sm-down" scrollable data-expense-dialog="true" className={styles.dialog} show={showDetailModal} onHide={() => { setShowDetailModal(false); setSelectedInvoice(null); setInvoiceExpenses([]); setLoadingExpenses(false); setInvoicePayments([]); setLoadingPayments(false); }} size="lg">
+               <Modal fullscreen="sm-down" scrollable data-expense-dialog="true" className={`${styles.dialog} ${styles.invoiceDetailsDialog}`} show={showDetailModal} onHide={() => { setShowDetailModal(false); setSelectedInvoice(null); setInvoiceExpenses([]); setLoadingExpenses(false); setInvoicePayments([]); setLoadingPayments(false); }} size="xl">
                     <Modal.Header closeButton>
                          <Modal.Title>Invoice details</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
                          {selectedInvoice && (
-                              <div className="row g-3">
-                                   <div className="col-md-6">
-                                        <div className="border rounded p-3 bg-body-tertiary">
-                                             <h6 className="fw-semibold mb-3">Invoice Information</h6>
-                                             <div className="mb-2">
-                                                  <strong>Invoice Number:</strong> {selectedInvoice.invoice_number}
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Merchant:</strong> {selectedInvoice.merchant_name}
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Status:</strong>
-                                                  <span className={`ms-2 fw-semibold border rounded px-2 py-1 pls-${statusMap[selectedInvoice.status]?.color || 'secondary'}-bg pls-${statusMap[selectedInvoice.status]?.color || 'secondary'}-color`}>
-                                                       {selectedInvoice.status}
-                                                  </span>
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Expenses Count:</strong> {selectedInvoice.expense_count}
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Created On:</strong> {new Date(selectedInvoice.created_on).toLocaleString()}
-                                             </div>
+                              <div className={styles.invoiceDetails}>
+                                   <section className={styles.invoiceHero} aria-label={`Invoice ${selectedInvoice.invoice_number}`}>
+                                        <div className={styles.invoiceIdentity}>
+                                             <span className={styles.invoiceEyebrow}>Invoice</span>
+                                             <h2>{selectedInvoice.invoice_number}</h2>
+                                             <p>{selectedInvoice.merchant_name || 'Merchant not recorded'}</p>
                                         </div>
-                                   </div>
-                                   <div className="col-md-6">
-                                        <div className="border rounded p-3 bg-body-tertiary">
-                                             <h6 className="fw-semibold mb-3">Financial Details</h6>
-                                             <div className="mb-2">
-                                                  <strong>Total Amount:</strong> {currencyFormatter.format(selectedInvoice.total_amount)}
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Tax Amount:</strong> {currencyFormatter.format(selectedInvoice.tax_amount)}
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Invoice Date:</strong> {new Date(selectedInvoice.invoice_date).toLocaleDateString()}
-                                             </div>
-                                             <div className="mb-2">
-                                                  <strong>Due Date:</strong> {selectedInvoice.due_date ? new Date(selectedInvoice.due_date).toLocaleDateString() : 'N/A'}
-                                             </div>
-                                        </div>
-                                   </div>
-                                   <div className="col-12">
-                                        <div className="border rounded p-3 bg-body-tertiary">
-                                             <h6 className="fw-semibold mb-3">Related Expenses</h6>
-                                             {loadingExpenses ? (
-                                                  <div className="text-center py-3">
-                                                       <div className="spinner-border spinner-border-sm" role="status">
-                                                            <span className="visually-hidden">Loading...</span>
-                                                       </div>
-                                                       <div className="mt-2">Loading expenses...</div>
+                                        <span className={styles.invoiceStatus} data-tone={statusMap[selectedInvoice.status]?.color || 'secondary'}>
+                                             {selectedInvoice.status || 'Unknown'}
+                                        </span>
+                                   </section>
+                                   <div className="row g-3">
+                                        <div className="col-md-5">
+                                             <section className={styles.detailSection} aria-labelledby="invoice-information-heading">
+                                                  <div className={styles.detailSectionHeading}>
+                                                       <h3 id="invoice-information-heading">Invoice Information</h3>
                                                   </div>
-                                             ) : invoiceExpenses.length > 0 ? (
-                                                  <div className="table-responsive">
-                                                       <table className="table table-sm table-hover">
-                                                            <thead>
-                                                                 <tr>
-                                                                      <th>Expense Name</th>
-                                                                      <th>Amount</th>
-                                                                      <th>Date</th>
-                                                                      <th>Status</th>
-                                                                 </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                 {invoiceExpenses.map((expense) => (
-                                                                      <tr key={expense.id}>
-                                                                           <td className="fw-semibold">{expense.name}</td>
-                                                                           <td>{currencyFormatter.format(expense.amount)}</td>
-                                                                           <td>{new Date(expense.date).toLocaleDateString()}</td>
-                                                                           <td>
-                                                                                <span className={`badge ${expense.approved === 1 ? 'bg-success' : expense.approved === 2 ? 'bg-danger' : 'bg-warning'}`}>
-                                                                                     {expense.approved === 1 ? 'Approved' : expense.approved === 2 ? 'Rejected' : 'Pending'}
-                                                                                </span>
-                                                                           </td>
+                                                  <dl className={styles.detailList}>
+                                                       <div><dt>Merchant</dt><dd>{selectedInvoice.merchant_name || 'Merchant not recorded'}</dd></div>
+                                                       <div><dt>Status</dt><dd>{selectedInvoice.status || 'Unknown'}</dd></div>
+                                                       <div><dt>Expenses Count</dt><dd>{selectedInvoice.expense_count ?? 0}</dd></div>
+                                                       <div><dt>Created On</dt><dd>{new Date(selectedInvoice.created_on).toLocaleString()}</dd></div>
+                                                  </dl>
+                                             </section>
+                                        </div>
+                                        <div className="col-md-7">
+                                             <section className={styles.detailSection} aria-labelledby="invoice-financial-heading">
+                                                  <div className={styles.detailSectionHeading}>
+                                                       <h3 id="invoice-financial-heading">Financial Details</h3>
+                                                  </div>
+                                                  <div className={styles.invoiceTotal}>
+                                                       <span>Total Amount</span>
+                                                       <strong>{currencyFormatter.format(selectedInvoice.total_amount)}</strong>
+                                                  </div>
+                                                  <dl className={styles.detailList}>
+                                                       <div><dt>Tax Amount</dt><dd>{currencyFormatter.format(selectedInvoice.tax_amount)}</dd></div>
+                                                       <div><dt>Invoice Date</dt><dd>{new Date(selectedInvoice.invoice_date).toLocaleDateString()}</dd></div>
+                                                       <div><dt>Due Date</dt><dd>{selectedInvoice.due_date ? new Date(selectedInvoice.due_date).toLocaleDateString() : 'N/A'}</dd></div>
+                                                  </dl>
+                                             </section>
+                                        </div>
+                                        <div className="col-12">
+                                             <section className={styles.detailSection} aria-labelledby="invoice-expenses-heading">
+                                                  <div className={styles.detailSectionHeading}>
+                                                       <h3 id="invoice-expenses-heading">Related Expenses</h3>
+                                                       <span className={styles.detailCount}>{selectedInvoice.expense_count ?? invoiceExpenses.length} {Number(selectedInvoice.expense_count ?? invoiceExpenses.length) === 1 ? 'expense' : 'expenses'}</span>
+                                                  </div>
+                                                  {loadingExpenses ? (
+                                                       <div className={styles.detailEmpty} role="status">
+                                                            <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>
+                                                            Loading expenses…
+                                                       </div>
+                                                  ) : invoiceExpenses.length > 0 ? (
+                                                       <div className={styles.detailTableWrap}>
+                                                            <table className={styles.detailTable}>
+                                                                 <caption className="visually-hidden">Expenses included on this invoice</caption>
+                                                                 <thead>
+                                                                      <tr>
+                                                                           <th scope="col">Expense Name</th>
+                                                                           <th scope="col">Amount</th>
+                                                                           <th scope="col">Date</th>
+                                                                           <th scope="col">Status</th>
                                                                       </tr>
-                                                                 ))}
-                                                            </tbody>
-                                                       </table>
-                                                  </div>
-                                             ) : (
-                                                  <div className="text-center py-3 text-muted">
-                                                       No expenses found for this invoice.
-                                                  </div>
-                                             )}
-                                        </div>
-                                   </div>
-                                   <div className="col-12">
-                                        <div className="border rounded p-3 bg-body-tertiary">
-                                             <h6 className="fw-semibold mb-3">Payment & Reversal Details</h6>
-                                             {selectedInvoice.is_reversed === 1 && (
-                                                  <div className="alert alert-danger mb-3" role="alert">
-                                                       <strong>Payment Reversed</strong><br />
-                                                       <div className="small mt-2">
-                                                            <div><strong>Reversal ID:</strong> {selectedInvoice.reversal_id}</div>
-                                                            <div><strong>Amount Reversed:</strong> {currencyFormatter.format(selectedInvoice.reversed_amount)}</div>
-                                                            <div><strong>Reversed By:</strong> {selectedInvoice.reversed_by_name}</div>
-                                                            <div><strong>Reversed On:</strong> {new Date(selectedInvoice.reversed_on).toLocaleString()}</div>
-                                                            {selectedInvoice.reversal_reason && <div><strong>Reason:</strong> {selectedInvoice.reversal_reason}</div>}
-                                                       </div>
-                                                  </div>
-                                             )}
-                                             {loadingPayments ? (
-                                                  <div className="text-center py-3">
-                                                       <div className="spinner-border spinner-border-sm" role="status">
-                                                            <span className="visually-hidden">Loading...</span>
-                                                       </div>
-                                                       <div className="mt-2">Loading payments...</div>
-                                                  </div>
-                                             ) : invoicePayments.length > 0 ? (
-                                                  <div className="table-responsive">
-                                                       <table className="table table-sm table-hover">
-                                                            <thead>
-                                                                 <tr>
-                                                                      <th>Payment Date</th>
-                                                                      <th>Amount</th>
-                                                                      <th>Method</th>
-                                                                      <th>Status</th>
-                                                                      {canReversePayments && <th>Actions</th>}
-                                                                 </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                 {invoicePayments.map((payment) => (
-                                                                      <tr key={payment.id}>
-                                                                           <td>{new Date(payment.payment_date).toLocaleDateString()}</td>
-                                                                           <td>{currencyFormatter.format(payment.amount)}</td>
-                                                                           <td>{payment.method}</td>
-                                                                           <td>
-                                                                                <span className={`badge ${payment.status === 'Paid' ? 'bg-success' : payment.status === 'Pending' ? 'bg-warning' : 'bg-danger'}`}>
-                                                                                     {payment.status}
-                                                                                </span>
-                                                                           </td>
-                                                                           {canReversePayments && (
+                                                                 </thead>
+                                                                 <tbody>
+                                                                      {invoiceExpenses.map((expense) => (
+                                                                           <tr key={expense.id}>
+                                                                                <td className={styles.expenseName}>{expense.name}</td>
+                                                                                <td>{currencyFormatter.format(expense.amount)}</td>
+                                                                                <td>{new Date(expense.date).toLocaleDateString()}</td>
                                                                                 <td>
-                                                                                     {payment.status === 'Paid' && Number(payment.is_reversed) !== 1 && <button
-                                                                                               type="button"
-                                                                                               className="btn btn-sm btn-outline-danger"
-                                                                                               onClick={() => handleReversePaymentClick(payment)}
-                                                                                          >Reverse</button>}
+                                                                                     <span className={styles.detailStatus} data-tone={expense.approved === 1 ? 'success' : expense.approved === 2 ? 'danger' : 'warning'}>
+                                                                                          {expense.approved === 1 ? 'Approved' : expense.approved === 2 ? 'Rejected' : 'Pending'}
+                                                                                     </span>
                                                                                 </td>
-                                                                           )}
+                                                                           </tr>
+                                                                      ))}
+                                                                 </tbody>
+                                                            </table>
+                                                       </div>
+                                                  ) : (
+                                                       <div className={styles.detailEmpty}>No expenses found for this invoice.</div>
+                                                  )}
+                                             </section>
+                                        </div>
+                                        <div className="col-12">
+                                             <section className={styles.detailSection} aria-labelledby="invoice-payments-heading">
+                                                  <div className={styles.detailSectionHeading}>
+                                                       <h3 id="invoice-payments-heading">Payment &amp; Reversal Details</h3>
+                                                  </div>
+                                                  {selectedInvoice.is_reversed === 1 && (
+                                                       <div className="alert alert-danger mb-3" role="alert">
+                                                            <strong>Payment Reversed</strong>
+                                                            <div className="small mt-2">
+                                                                 <div><strong>Reversal ID:</strong> {selectedInvoice.reversal_id}</div>
+                                                                 <div><strong>Amount Reversed:</strong> {currencyFormatter.format(selectedInvoice.reversed_amount)}</div>
+                                                                 <div><strong>Reversed By:</strong> {selectedInvoice.reversed_by_name}</div>
+                                                                 <div><strong>Reversed On:</strong> {new Date(selectedInvoice.reversed_on).toLocaleString()}</div>
+                                                                 {selectedInvoice.reversal_reason && <div><strong>Reason:</strong> {selectedInvoice.reversal_reason}</div>}
+                                                            </div>
+                                                       </div>
+                                                  )}
+                                                  {loadingPayments ? (
+                                                       <div className={styles.detailEmpty} role="status">
+                                                            <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>
+                                                            Loading payments…
+                                                       </div>
+                                                  ) : invoicePayments.length > 0 ? (
+                                                       <div className={styles.detailTableWrap}>
+                                                            <table className={styles.detailTable}>
+                                                                 <caption className="visually-hidden">Payment history for this invoice</caption>
+                                                                 <thead>
+                                                                      <tr>
+                                                                           <th scope="col">Payment Date</th>
+                                                                           <th scope="col">Amount</th>
+                                                                           <th scope="col">Method</th>
+                                                                           <th scope="col">Status</th>
+                                                                           {canReversePayments && <th scope="col">Actions</th>}
                                                                       </tr>
-                                                                 ))}
-                                                            </tbody>
-                                                       </table>
-                                                  </div>
-                                             ) : (
-                                                  <div className="text-center py-3 text-muted">
-                                                       No payments found for this invoice.
-                                                  </div>
-                                             )}
+                                                                 </thead>
+                                                                 <tbody>
+                                                                      {invoicePayments.map((payment) => (
+                                                                           <tr key={payment.id}>
+                                                                                <td>{new Date(payment.payment_date).toLocaleDateString()}</td>
+                                                                                <td>{currencyFormatter.format(payment.amount)}</td>
+                                                                                <td>{payment.method}</td>
+                                                                                <td>
+                                                                                     <span className={styles.detailStatus} data-tone={payment.status === 'Paid' ? 'success' : payment.status === 'Pending' ? 'warning' : 'danger'}>
+                                                                                          {payment.status}
+                                                                                     </span>
+                                                                                </td>
+                                                                                {canReversePayments && (
+                                                                                     <td>
+                                                                                          {payment.status === 'Paid' && Number(payment.is_reversed) !== 1 && <button
+                                                                                                    type="button"
+                                                                                                    className="btn btn-sm btn-outline-danger"
+                                                                                                    onClick={() => handleReversePaymentClick(payment)}
+                                                                                               >Reverse</button>}
+                                                                                     </td>
+                                                                                )}
+                                                                           </tr>
+                                                                      ))}
+                                                                 </tbody>
+                                                            </table>
+                                                       </div>
+                                                  ) : (
+                                                       <div className={styles.detailEmpty}>No payments found for this invoice.</div>
+                                                  )}
+                                             </section>
                                         </div>
                                    </div>
                               </div>
