@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { currencyFormatter, customFetch, customFetchMutation, customPost } from '../../components/Auth/customFetch';
-import { RiMoneyDollarCircleLine, RiFileList2Line, RiInboxArchiveLine, RiCalendarEventLine, RiFilter3Line, RiRefreshLine, RiSearchLine, RiEyeLine, RiMoneyDollarBoxLine } from '@remixicon/react';
+import { RiMoneyDollarCircleLine, RiFileList2Line, RiInboxArchiveLine, RiCalendarEventLine, RiCheckboxCircleLine, RiFilter3Line, RiRefreshLine, RiSearchLine, RiEyeLine, RiMoneyDollarBoxLine } from '@remixicon/react';
 import styles from './InvoiceWorkspace.module.css';
 import { Button, Modal } from 'react-bootstrap';
 
@@ -415,12 +415,22 @@ const InvoiceList = ({ branchid, employeeid, heading = "Invoices & payments", ex
 
      const pageAmount=invoices.reduce((sum,invoice)=>sum+Number(invoice.total_amount||0),0);
      const paidCount=invoices.filter(invoice=>invoice.status==='Paid').length;
-     const pendingCount=invoices.filter(invoice=>invoice.status!=='Paid'&&invoice.status!=='Rejected').length;
+     const pendingCount=invoices.filter(invoice=>!['Paid','Rejected','Cancelled'].includes(invoice.status)).length;
+     const pageCount=invoices.length;
+     const matchingShare=Number(total)>0?Math.min(100,Math.round((pageCount/Number(total))*100)):0;
+     const openShare=pageCount?Math.round((pendingCount/pageCount)*100):0;
+     const paidShare=pageCount?Math.round((paidCount/pageCount)*100):0;
+     const summaryMetrics=[
+          {label:'Matching invoices',value:total,detail:`${pageCount} shown on this page`,icon:<RiFileList2Line size={21} aria-hidden="true"/>,tone:'blue',share:matchingShare},
+          {label:'Invoice value',value:currencyFormatter.format(pageAmount),detail:'Combined value on this page',icon:<RiMoneyDollarCircleLine size={21} aria-hidden="true"/>,tone:'green',share:pageAmount>0?100:0},
+          {label:'Open invoices',value:pendingCount,detail:`${openShare}% of invoices on this page`,icon:<RiInboxArchiveLine size={21} aria-hidden="true"/>,tone:'orange',share:openShare},
+          {label:'Paid invoices',value:paidCount,detail:`${paidShare}% of invoices on this page`,icon:<RiCheckboxCircleLine size={21} aria-hidden="true"/>,tone:'violet',share:paidShare},
+     ];
 
      return (
           <main className={styles.workspace}>
                <header className={styles.header}><div><span className={styles.eyebrow}>EXPENSES / INVOICES</span><h1>{heading}</h1><p>Review supplier invoices, record payments and follow their history.</p></div><div className={styles.headerActions}>{extraActions}<Link className="btn btn-outline-secondary" href="/billing/expenses">View expenses</Link><Button variant="primary" disabled={loading} onClick={getInvoiceData}><RiRefreshLine size={16} aria-hidden="true"/> Refresh</Button></div></header>
-               <section className={styles.summary} aria-label="Current page invoice summary"><article><span>Matching invoices</span><strong>{loading?'—':total}</strong><small>For the applied filters</small></article><article><span>Invoice value</span><strong>{loading?'—':currencyFormatter.format(pageAmount)}</strong><small>On this page</small></article><article><span>Open invoices</span><strong>{loading?'—':pendingCount}</strong><small>On this page · {paidCount} paid</small></article></section>
+               <section className={styles.summary} aria-label="Current page invoice summary">{summaryMetrics.map(metric=><article className={styles.metricCard} data-tone={metric.tone} key={metric.label}><div className={styles.metricTop}><span className={styles.metricIcon}>{metric.icon}</span><span className={styles.metricLabel}>{metric.label}</span></div><div className={styles.metricValue}>{loading?'—':metric.value}</div><div className={styles.metricDetail}>{loading?'Loading invoice summary…':metric.detail}</div>{metric.share!==null&&<div className={styles.progressTrack} role="progressbar" aria-label={`${metric.label} page share`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={loading?0:metric.share}><span style={{width:`${loading?0:metric.share}%`}}/></div>}</article>)}</section>
                <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Invoice register</h2><p>Filter by invoice date and status to find the records you need.</p></div></div>
                <form className={styles.filters} onSubmit={event=>{event.preventDefault();handleSearch();}}><label htmlFor="invoice-from">From date<input id="invoice-from" name="from" type="date" className="form-control" value={localFilter.from} onChange={handleInputChange}/></label><label htmlFor="invoice-to">To date<input id="invoice-to" name="to" type="date" min={localFilter.from||undefined} className="form-control" value={localFilter.to} onChange={handleInputChange}/></label><label htmlFor="invoice-status">Invoice status<select id="invoice-status" className="form-select" value={localFilter.status} onChange={handleStatusChange}><option value="">All statuses</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Paid">Paid</option><option value="Rejected">Rejected</option></select></label><Button type="submit" variant="primary" disabled={loading}><RiSearchLine size={16} aria-hidden="true"/> Apply filters</Button><Button type="button" variant="outline-secondary" disabled={loading} onClick={handleClear}>Reset</Button></form>
                {loadError&&<div role="alert" className="alert alert-danger">{loadError}<button type="button" className="btn btn-link" onClick={getInvoiceData}>Retry</button></div>}

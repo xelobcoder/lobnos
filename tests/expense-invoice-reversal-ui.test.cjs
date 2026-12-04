@@ -70,7 +70,7 @@ function setup({ reverseAllowed = true, reversalResponse = { status: 'success', 
         Footer: 'ModalFooter',
     });
     const iconNames = [
-        'RiMoneyDollarCircleLine', 'RiFileList2Line', 'RiInboxArchiveLine', 'RiCalendarEventLine',
+        'RiMoneyDollarCircleLine', 'RiFileList2Line', 'RiInboxArchiveLine', 'RiCalendarEventLine', 'RiCheckboxCircleLine',
         'RiFilter3Line', 'RiRefreshLine', 'RiSearchLine', 'RiEyeLine', 'RiMoneyDollarBoxLine',
     ];
     const iconMocks = Object.fromEntries(iconNames.map(name => [name, name]));
@@ -173,6 +173,17 @@ async function openPaymentReversal(app) {
 function findReversalSubmit(tree) {
     return nodes(tree, node => node.type === 'Button' && node.props.children === 'Reverse Payment')[0];
 }
+
+test('invoice overview uses the four colored patient-dashboard metric cards', async () => {
+    const app = setup();
+    await app.startEffects();
+    const tree = app.render();
+    const tones = ['blue', 'green', 'orange', 'violet'];
+    const cards = nodes(tree, node => node.type === 'article' && tones.includes(node.props?.['data-tone']));
+    assert.equal(cards.length, 4);
+    assert.deepEqual(cards.map(card => card.props['data-tone']), ['blue', 'green', 'orange', 'violet']);
+    assert.equal(nodes(app.render(), node => node.props?.role === 'progressbar').length, 4);
+});
 
 test('reports a payment-source lookup failure instead of claiming access is missing', async () => {
     const app = setup({ unpaid: true, accountResponse: { success: false, message: 'Payment sources unavailable' } });

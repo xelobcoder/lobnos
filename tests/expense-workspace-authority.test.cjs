@@ -7,9 +7,12 @@ const ts = require('typescript');
 const React = require('react');
 
 const source = readFileSync(path.join(__dirname, '..', 'components', 'Expense', 'ExpenseWorkspace.tsx'), 'utf8');
+const workspaceStyles = readFileSync(path.join(__dirname, '..', 'components', 'Expense', 'ExpenseWorkspace.module.css'), 'utf8');
 const nodes = (tree, predicate) => tree == null || typeof tree !== 'object' ? [] : Array.isArray(tree)
     ? tree.flatMap(child => nodes(child, predicate))
     : [...(predicate(tree) ? [tree] : []), ...nodes(tree.props?.children, predicate)];
+const text = tree => tree == null ? '' : typeof tree !== 'object' ? String(tree)
+    : Array.isArray(tree) ? tree.map(text).join('') : text(tree.props?.children);
 
 function setup(actions) {
     let cursor = 0;
@@ -35,7 +38,9 @@ function setup(actions) {
         if (name === 'next/navigation') return { useRouter: () => ({ push() {}, replace() {} }), useSearchParams: () => ({ get: () => null }) };
         if (name === 'next/link') return { __esModule: true, default: 'Link' };
         if (name === 'react-bootstrap') return { Offcanvas };
-        if (name.endsWith('.module.css')) return {};
+        if (name === '@remixicon/react') return { RiAddLine: 'RiAddLine', RiBillLine: 'RiBillLine', RiMoneyDollarCircleLine: 'RiMoneyDollarCircleLine', RiRefreshLine: 'RiRefreshLine', RiSearchLine: 'RiSearchLine', RiTimeLine: 'RiTimeLine' };
+        if (name.endsWith('DateFilterReusable')) return { __esModule: true, default: 'DateFilterReusable' };
+        if (name.endsWith('.module.css')) return { drawer: 'drawer' };
         if (name.endsWith('useApplicationContext')) return { useApplicationSettings: () => ({ applicationsettings: { user: { employeeid: 22 }, branchid: 4 } }) };
         if (name.endsWith('customFetch')) return { customFetch: async url => url.startsWith('expenses/records') ? [row] : url.includes('next-actions') ? actions : [row], customFetchMutation: async (...args) => { mutations.push(args); return { success: true }; } };
         if (name.endsWith('ExpenseReceipts')) return { __esModule: true, default: 'Receipts' };
@@ -64,7 +69,7 @@ test('failed action checks are reported instead of silently hiding buttons', asy
     const app = setup({ success: false, message: 'Cannot verify access' });
     app.render(); app.start(); await app.flush();
     const alerts = nodes(app.render(), node => node.props?.role === 'alert');
-    assert.match(String(alerts[0].props.children[0]), /Cannot verify access/);
+    assert.match(text(alerts[0]), /Cannot verify access/);
 });
 
 test('a delegated canceller can submit a reason from the expense review', async () => {
@@ -77,4 +82,22 @@ test('a delegated canceller can submit a reason from the expense review', async 
     assert.equal(app.mutations[0][0], 'expenses/10/cancel');
     assert.equal(app.mutations[0][1], 'POST');
     assert.equal(app.mutations[0][2].reason, 'Reason');
+});
+
+test('expense date filters use the shared date-range component', () => {
+    const app = setup({ success: true });
+    const tree = app.render();
+    const dateFilter = nodes(tree, node => node.type === 'DateFilterReusable');
+    assert.equal(dateFilter.length, 1);
+    assert.equal(dateFilter[0].props.id, 'expense-date-range');
+    assert.equal(typeof dateFilter[0].props.onDateRangeChange, 'function');
+    assert.equal(dateFilter[0].props.clearOnEmpty, true);
+    assert.equal(nodes(tree, node => node.type === 'input' && node.props.type === 'date').length, 0);
+});
+
+test('expense review drawer keeps the theme tokens required by its action buttons', () => {
+    const app = setup({ success: true });
+    const drawer = nodes(app.render(), node => node.props?.['data-expense-drawer'] === 'true')[0];
+    assert.equal(drawer.props.className, 'drawer');
+    assert.match(workspaceStyles, /\.drawer\{[^}]*--deep:/);
 });
