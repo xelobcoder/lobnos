@@ -710,6 +710,7 @@ const LaboratoryOperationsLinks: Link[] = [
      { title: 'Patient Archives', link: '/operations/laboratory/patientarchives', icon: <RiFileListLine /> },
      { title: "Critical Values Alert", link: `/operations/laboratory/criticalvaluesAlert`, icon: <RiAlarmWarningLine /> },
      { title: "Turn around Time", link: `/operations/laboratory/turnaroundtime`, icon: <RiTimeLine /> },
+     { title: 'Research Data Explorer', link: '/operations/laboratory/research', icon: <RiSearchLine />, roles: ['admin', 'manager', 'head_of_laboratory'] },
      { title: "Stock Management", link: `/operations/laboratory/stockmanagement`, icon: <RiStore2Line /> },
      { title: 'Quality Control', link: '/operations/laboratory/quality-control', icon: <RiQuestionMark /> },
      { title: 'Instrument Maintenance', link: '/operations/laboratory/instrument-maintenance', icon: <RiSettings3Line /> },

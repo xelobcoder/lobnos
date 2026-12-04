@@ -1,0 +1,59 @@
+.workspace,
+.resultsPanel,
+.scrollArea {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.workspace {
+    contain: inline-size;
+    overflow-x: clip;
+}
+
+.scrollArea {
+    overflow-x: auto;
+}
+
+.table {
+    width: max-content;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.table.table td:first-child {
+    min-width: 0;
+    max-width: none;
+}
+
+.table :is(th, td):nth-child(-n+3) {
+    position: sticky;
+    z-index: 1;
+    background: var(--paper);
+}
+
+.table thead th:nth-child(-n+3) {
+    z-index: 2;
+    background: var(--soft);
+}
+
+.table :is(th, td):nth-child(1) { left: 0; }
+.table :is(th, td):nth-child(2) { left: 200px; }
+.table :is(th, td):nth-child(3) { left: 288px; box-shadow: 3px 0 5px -4px rgba(0, 0, 0, .35); }
+
+.client { width: 168px; overflow-wrap: anywhere; white-space: normal; }
+.gender { width: 56px; overflow-wrap: anywhere; white-space: normal; }
+.age { width: 48px; white-space: nowrap; }
+.table td.inRange { background: #e3f4e7; color: #174b24; }
+.table td.outOfRange { background: #fce4e4; color: #8c1d1d; }
+.rangeIndicator { margin-left: .35em; font-weight: 700; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+@media (max-width: 600px) {
+    .table :is(th, td):nth-child(-n+3) { padding: 10px 6px; }
+    .table :is(th, td):nth-child(2) { left: 100px; }
+    .table :is(th, td):nth-child(3) { left: 148px; }
+    .client { width: 88px; }
+    .gender { width: 36px; }
+    .age { width: 32px; }
+}

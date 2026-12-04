@@ -204,6 +204,52 @@ test("server API proxy accepts the public HTTPS origin behind a reverse proxy", 
 	assert.equal(fetchCalled, true);
 });
 
+test("Google patient requests forward only the actual same-origin browser origin and session", async () => {
+    let forwarded;
+    const proxy = loadProxy({
+        env: {},
+        fetch: async (url, options) => {
+            forwarded = { url, options };
+            return new Response('{"status":"success"}', { status: 200 });
+        },
+    });
+    const response = await proxy({
+        method: 'POST',
+        url: 'http://localhost:2377/api/v1/patient-portal/google/link/start',
+        headers: new Headers({
+            origin: 'https://portal.example.test',
+            'x-forwarded-host': 'portal.example.test',
+            'x-forwarded-proto': 'https',
+            cookie: 'untrusted=browser-cookie',
+            'content-type': 'application/json',
+        }),
+        arrayBuffer: async () => new TextEncoder().encode('{"currentPassword":"synthetic"}').buffer,
+    }, ['patient-portal', 'google', 'link', 'start'], 'http://backend.test/api/v1/');
+    assert.equal(response.status, 200);
+    assert.equal(forwarded.options.headers.get('origin'), 'https://portal.example.test');
+    assert.equal(forwarded.options.headers.get('cookie'), null);
+    assert.equal(forwarded.options.headers.get('pls-prime-tenant-session'), 'tenant-session');
+    assert.equal(forwarded.url.searchParams.get('tenantId'), '42');
+});
+
+test("public Google sign-in forwards browser origin without requiring a session", async () => {
+    let forwarded;
+    const proxy = loadProxy({ env: {}, context: null, fetch: async (url, options) => {
+        forwarded = { url, options };
+        return new Response('{"status":"success"}', { status: 200 });
+    } });
+    const response = await proxy({
+        method: 'POST',
+        url: 'https://portal.example.test/api/v1/patient-portal/public/google/start',
+        headers: new Headers({ origin: 'https://portal.example.test', 'content-type': 'application/json' }),
+        arrayBuffer: async () => new TextEncoder().encode('{"facility":"TEST"}').buffer,
+    }, ['patient-portal', 'public', 'google', 'start'], 'https://backend.test/api/v1/');
+    assert.equal(response.status, 200);
+    assert.equal(forwarded.options.headers.get('origin'), 'https://portal.example.test');
+    assert.equal(forwarded.options.headers.get('pls-prime-tenant-session'), null);
+    assert.equal(forwarded.url.searchParams.has('tenantId'), false);
+});
+
 test("server API proxy rejects an origin that differs from the public reverse-proxy origin", async () => {
 	let fetchCalled = false;
 	const proxy = loadProxy({

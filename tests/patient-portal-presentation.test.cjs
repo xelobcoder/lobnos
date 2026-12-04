@@ -116,6 +116,53 @@ function resultsHarness() {
     };
 }
 
+test('portal settings groups retain their controls, save flow and audit filtering', async () => {
+    const form = {
+        portal_enabled: true, staff_invitations_enabled: true, self_registration_enabled: false,
+        require_payment_for_results: true, billing_enabled: true, appointment_requests_enabled: true,
+        appointment_request_practitioner: 7, email_notifications_enabled: true, sms_notifications_enabled: false,
+        result_notifications_enabled: true, home_collection_enabled: true, result_release_policy: 'approved',
+        invitation_expiry_hours: 24, booking_start_hour: 8, booking_end_hour: 17,
+        appointment_slot_capacity: 4, home_collection_slot_capacity: 2,
+        home_collection_note: '', payment_instructions: '', help_contact: '',
+    };
+    const hooks = stateHooks({ 0: form });
+    const calls = [], endpoints = [];
+    const component = load('components/PatientPortal/PatientPortalSettingsManager.tsx', {
+        react: hooks.react,
+        './usePortalResource': { usePortalResource: endpoint => {
+            endpoints.push(endpoint);
+            return { data: endpoint.includes('/audit') ? [] : form, loading: false, error: '', reload() {} };
+        } },
+        '../Auth/customFetch': { getInstitutionUsers() {}, customFetchMutation: async (...args) => {
+            calls.push(args);
+            return { status: 'success', data: args[2] };
+        } },
+        '../../lib/patientPortal': portal,
+    }).default;
+    const render = () => { hooks.reset(); return component(); };
+    let tree = render();
+    const html = renderToStaticMarkup(tree);
+    for (const heading of ['Patient access', 'Results and billing', 'Appointments and collection', 'Notifications', 'Online booking', 'Portal audit log']) {
+        assert.match(html, new RegExp(heading));
+    }
+    assert.equal(nodes(tree).filter(node => node.props?.type === 'switch').length, 10);
+    nodes(tree).find(node => node.props?.id === 'portal-portal_enabled').props.onChange({ target: { checked: false } });
+    tree = render();
+    assert.equal(nodes(tree).find(node => node.props?.id === 'portal-billing_enabled').props.disabled, true);
+    assert.equal(nodes(tree).find(node => node.props?.id === 'portal-portal_enabled').props.disabled, false);
+    await nodes(tree).find(node => node.props?.className === 'StrategyWorkspace_formSections').props.onSubmit({ preventDefault() {} });
+    assert.equal(calls[0][0], 'patient-portal/admin/settings');
+    assert.equal(calls[0][1], 'PUT');
+    assert.equal(calls[0][2].portal_enabled, false);
+    tree = render();
+    nodes(tree).find(node => node.props?.['aria-label'] === 'Filter by patient internal ID').props.onChange({ target: { value: '12x3' } });
+    tree = render();
+    nodes(tree).find(node => node.props?.className === 'PatientPortalSettingsManager_auditFilter').props.onSubmit({ preventDefault() {} });
+    render();
+    assert.match(endpoints.at(-1), /audit\?page=1&patientid=123$/);
+});
+
 test('patient trends switch between Chart and Values, retaining exact qualified values and change information', () => {
     const harness = trendHarness();
     let tree = harness.render();
@@ -213,6 +260,7 @@ function renderFixture(kind = 'values') {
             }) };
             if (name.endsWith('/Auth/customFetch')) return { customFetchMutation() { throw Error('No network in synthetic fixture'); } };
             if (name.endsWith('/signOutPatient')) return { signOutPatient() {} };
+            if (name.endsWith('/GoogleAccountLink')) return { __esModule: true, default: () => React.createElement('section', null, 'Google sign-in') };
             if (name.endsWith('/PortalSummary')) return { __esModule: true, default: summary };
             const local = /(?:^\.\/|\/components\/PatientPortal\/)(FacilityContactCard|PaymentInstructions|SlotPicker|ResultQuickView)$/.exec(name);
             if (local) return load(`components\\PatientPortal\\${local[1]}.tsx`, { resolve });

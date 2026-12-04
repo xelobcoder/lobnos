@@ -74,6 +74,7 @@ export const LaboratoryOperationsLinks: Link[] = [
         icon: <RiShieldCheckLine />,
         children: [
             { title: "AMR Surveillance & Antibiogram", link: "/operations/laboratory/amr", icon: <RiTestTubeLine /> },
+            { title: "Research Data Explorer", link: "/operations/laboratory/research", icon: <RiSearchLine />, roles: ['admin', 'manager', 'head_of_laboratory'] },
             { title: "Critical Values Alert", link: "/operations/laboratory/criticalvaluesAlert", icon: <RiAlarmWarningLine /> },
             { title: "Turn around Time", link: "/operations/laboratory/turnaroundtime", icon: <RiTimeLine /> },
             { title: "Quality Control", link: "/operations/laboratory/quality-control", icon: <RiQuestionMark /> },

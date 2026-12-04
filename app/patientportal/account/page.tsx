@@ -9,6 +9,7 @@ import styles from '../../../components/PatientPortal/portal.module.css';
 import { usePortalResource } from '../../../components/PatientPortal/usePortalResource';
 import { customFetchMutation, handleLogout } from '../../../components/Auth/customFetch';
 import { signOutPatient } from '../../../components/PatientPortal/signOutPatient';
+import GoogleAccountLink from '../../../components/PatientPortal/GoogleAccountLink';
 import { errorMessage, formatDate, fullName, passwordProblem, unwrap } from '../../../lib/patientPortal';
 
 interface PatientProfile {
@@ -134,6 +135,8 @@ export default function PatientAccountPage() {
                                    </Button>
                               </Form>
                          </section>
+
+                         <GoogleAccountLink />
 
                          <section className={styles.card}>
                               <h2 className={styles.cardTitle}><RiLockPasswordLine size={18} />Change password</h2>

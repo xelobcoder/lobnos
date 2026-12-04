@@ -1,0 +1,80 @@
+.workspace {
+     overflow-wrap: anywhere;
+}
+
+.sectionHeading {
+     margin-bottom: 16px;
+}
+
+.sectionHeading p {
+     margin-top: 4px;
+}
+
+.switchGrid {
+     display: grid;
+     grid-template-columns: repeat(2, minmax(0, 1fr));
+     gap: 12px;
+}
+
+.switchCard {
+     border: 1px solid var(--bs-border-color, #dce4df);
+     border-radius: 8px;
+     padding: 14px;
+     min-width: 0;
+}
+
+.switchCard :global(.form-check-label) {
+     font-weight: 600;
+}
+
+.switchHelp {
+     display: block;
+     margin: 5px 0 0 2.5em;
+     color: var(--bs-secondary-color);
+     line-height: 1.5;
+}
+
+.auditHeader {
+     display: flex;
+     justify-content: space-between;
+     align-items: flex-end;
+     flex-wrap: wrap;
+     gap: 16px;
+     margin-bottom: 12px;
+}
+
+.auditHeader p {
+     margin-top: 4px;
+}
+
+.auditFilter {
+     display: flex;
+     gap: 8px;
+     flex-wrap: wrap;
+}
+
+.auditFilter input {
+     flex: 1 1 210px;
+}
+
+.auditTable {
+     text-align: start;
+}
+
+.auditPager {
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     gap: 12px;
+     flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+     .switchGrid {
+          grid-template-columns: minmax(0, 1fr);
+     }
+
+     .auditFilter {
+          width: 100%;
+     }
+}
