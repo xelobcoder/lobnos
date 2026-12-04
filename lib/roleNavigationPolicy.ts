@@ -150,6 +150,8 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
                     "/billing/entity-orders",
                     "/billing/suspended-transactions",
                     "/billing/sales/branches",
+                    "/billing/cash-collection",
+                    "/billing/receipts",
                ].some((root) => within(p, root)) ||
                ["/billing/packages", "/clinicians", "/clinicians/add-new", "/organization"].includes(p)
           );

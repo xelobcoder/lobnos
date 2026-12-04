@@ -533,7 +533,7 @@ function MultiBillingLayoutContent({modern=false,layoutGuardRef}:{modern?:boolea
                     }
                 }
             }
-            if (status == false) {
+            if (status == false || status === 'error' || response.success === false) {
                 toast.error(message || "Failed to submit billing data");
                 return response;
             }
