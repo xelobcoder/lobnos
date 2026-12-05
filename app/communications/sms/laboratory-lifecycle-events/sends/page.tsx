@@ -8,6 +8,16 @@ import SentMessagesTable from "./SentMessagesTable";
 import { useResultSmsWorkspace } from "./useResultSmsWorkspace";
 import styles from "./ResultSms.module.css";
 
+function contactSlot(position: number) {
+    if (position === 0) return "Primary contact";
+    if (position === 1) return "Backup contact";
+    return "Additional contact";
+}
+
+function contactRelationship(value: string) {
+    return value.replace(/[_-]+/g, " ").replace(/\b\w/g, character => character.toUpperCase());
+}
+
 export default function SendLabLifecycleSMS() {
     const params = useSearchParams();
     const application = useApplication();
@@ -48,12 +58,32 @@ export function ResultSmsWorkspaceView({ billingid, patientid, linkedId, imaging
                     {sms.workspace && <>
                         <div className={styles.summary}>
                             <strong>{sms.workspace.patient.name}</strong>
-                            <span>Saved phone: {sms.workspace.patient.phone || "Not available"}</span>
+                            <span>Primary phone: {sms.workspace.patient.phone || "Not available"}</span>
                             <span>{ready.length} ready · {sms.workspace.tests.length - ready.length} not ready</span>
                         </div>
-                        {(!sms.workspace.smsAvailable || !sms.workspace.patient.phone) && <p className="alert alert-warning" role="alert">
-                            {sms.workspace.smsUnavailableReason || "SMS is unavailable: no saved patient phone."}
+                        {sms.workspace.smsUnavailableReason && <p className="alert alert-warning" role="alert">
+                            {sms.workspace.smsUnavailableReason}
                         </p>}
+                        {!sms.workspace.patient.phone && sms.workspace.patient.smsContacts.length > 0 && <>
+                            <p className="alert alert-warning" role="alert">
+                                There is no valid primary phone contact for this patient. Select a saved associated contact below only if they are authorized to receive this result-ready notification.
+                            </p>
+                            <fieldset disabled={sms.sending || sms.loading} className={styles.fieldset}>
+                                <legend>Choose the SMS recipient</legend>
+                                {sms.workspace.patient.smsContacts.map(contact => {
+                                    const relationship = contactRelationship(contact.relationship);
+                                    return <label key={contact.position} className={styles.testRow}>
+                                        <input type="radio" name="result-sms-recipient" value={contact.position}
+                                            checked={sms.recipientPosition === contact.position}
+                                            onChange={() => sms.changeRecipientPosition(contact.position)} />
+                                        <span>
+                                            <strong>{contact.contactName || relationship}</strong>
+                                            <small>{contactSlot(contact.position)} · {relationship} · {contact.phone}</small>
+                                        </span>
+                                    </label>;
+                                })}
+                            </fieldset>
+                        </>}
                         {linkedId && <p className={styles.context}>
                             {linked ? <>Opened for: <strong>{linked.name}</strong> · {readinessLabels[linked.status] || linked.status}.
                                 {linked.status !== "ready" && " This test was not selected. Choose other ready tests explicitly if appropriate."}</>
@@ -89,7 +119,10 @@ export function ResultSmsWorkspaceView({ billingid, patientid, linkedId, imaging
                         </fieldset>
                         <div className={styles.scope}>
                             <strong>SMS scope</strong>
-                            <p>To {sms.workspace.patient.name} · {sms.preview?.phone || sms.workspace.patient.phone || "No saved phone"}</p>
+                            <p>For {sms.workspace.patient.name} · To {sms.selectedContact
+                                ? `${sms.selectedContact.contactName || contactRelationship(sms.selectedContact.relationship)} (${contactRelationship(sms.selectedContact.relationship)})`
+                                : sms.workspace.patient.name}
+                                {" · "}{sms.preview?.phone || sms.selectedContact?.phone || sms.workspace.patient.phone || "No saved phone"}</p>
                             <p>{selectedTests.length ? selectedTests.map(test => test.name).join(", ") : "No tests selected."}</p>
                             <small>Only selected ready tests are included; this bill may contain other services.</small>
                         </div>
@@ -107,7 +140,7 @@ export function ResultSmsWorkspaceView({ billingid, patientid, linkedId, imaging
                             </p>
                             <label className={styles.confirm}>
                                 <input type="checkbox" checked={sms.confirmed} disabled={sms.sending} onChange={event => sms.confirm(event.target.checked)} />
-                                I confirm the recipient, selected tests and message above.
+                                I confirm this recipient is authorized to receive this result-ready notification and reviewed the selected tests and message above.
                             </label>
                             <Button disabled={!sms.confirmed || sms.sending || sms.uncertain} onClick={sms.send}>
                                 {sms.sending ? <><Spinner as="span" animation="border" size="sm" /> Sending request…</> : "Send confirmed SMS"}

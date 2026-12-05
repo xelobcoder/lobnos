@@ -7,9 +7,16 @@ export type ResultSmsTest = {
     reason: string | null;
 };
 
+export type ResultSmsContact = {
+    position: number;
+    phone: string;
+    relationship: string;
+    contactName: string | null;
+};
+
 export type ResultSmsWorkspace = {
     billingid: number;
-    patient: { patientid: number; name: string; phone: string | null };
+    patient: { patientid: number; name: string; phone: string | null; smsContacts: ResultSmsContact[] };
     smsAvailable: boolean;
     smsUnavailableReason: string | null;
     tests: ResultSmsTest[];
@@ -19,6 +26,9 @@ export type ResultSmsPreview = {
     billingid: number;
     patientid: number;
     phone: string;
+    recipientPosition: number | null;
+    recipientRelationship: string;
+    recipientName: string | null;
     message: string;
     ascensionids: number[];
     testNames: string[];
@@ -103,6 +113,10 @@ export function validWorkspace(value: ResultSmsWorkspace, billingid: string, pat
         && (!patientid || value.patient.patientid === Number(patientid))
         && typeof value.patient.name === "string"
         && (value.patient.phone === null || typeof value.patient.phone === "string")
+        && Array.isArray(value.patient.smsContacts)
+        && value.patient.smsContacts.every(contact => Number.isInteger(contact.position) && contact.position >= 0
+            && typeof contact.phone === "string" && typeof contact.relationship === "string"
+            && (contact.contactName === null || typeof contact.contactName === "string"))
         && typeof value.smsAvailable === "boolean" && Array.isArray(value.tests)
         && value.tests.every(test => Number.isInteger(test.ascensionid) && test.ascensionid > 0
             && Number.isInteger(test.testid) && typeof test.name === "string"

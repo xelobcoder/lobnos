@@ -1161,7 +1161,7 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                                    {/* Primary Mobile */}
                                    <div className={styles.formGroup}>
                                         <label className={styles.fieldLabel} htmlFor="registration-primary-mobile">
-                                             Primary mobile {!patientId && contactRequirement ? '(required)' : '(optional)'}
+                                             Primary mobile {!patientId && contactRequirement === true ? '(compulsory)' : '(optional)'}
                                         </label>
                                         <div className={styles.phoneInputRow}>
                                              <select
@@ -1305,6 +1305,10 @@ export default function RegistrationWizard({ initialPatientId, initialStep = 0 }
                                    }}>
                                         {isSubmitting ? <Spinner size="sm" /> : null}
                                         Save & Continue to Address <RiArrowRightLine size={18} />
+                                   </Button>
+                                   <Button variant="success" disabled={isSubmitting || isLoadingPatient} onClick={() => saveRegistrationDetails({ includeContacts: true, redirectToBilling: true })}>
+                                        {isSubmitting ? <Spinner size="sm" /> : <RiCashFill size={18} />}
+                                        Save & Continue to Billing
                                    </Button>
                               </div>
                          </div>

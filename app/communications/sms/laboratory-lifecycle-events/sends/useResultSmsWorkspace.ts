@@ -15,6 +15,7 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
     const [selected, setSelected] = useState<number[]>([]);
+    const [recipientPosition, setRecipientPosition] = useState<number | null>(null);
     const [note, setNote] = useState("");
     const [preview, setPreview] = useState<ResultSmsPreview | null>(null);
     const [previewing, setPreviewing] = useState(false);
@@ -31,6 +32,7 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
     const generation = useRef(0);
     const previewGeneration = useRef<number | null>(null);
     const selectedRef = useRef<number[]>([]);
+    const recipientPositionRef = useRef<number | null>(null);
     const noteRef = useRef("");
     const loadingRef = useRef(true);
     const confirmedRef = useRef(false);
@@ -76,6 +78,13 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
                 if (!validWorkspace(data, billingid, patientid)) throw new Error("SMS workspace identity could not be verified.");
                 if (cancelled) return;
                 setWorkspace(data);
+                const contactPositions = data.patient.smsContacts.map(contact => contact.position);
+                const currentPosition = recipientPositionRef.current;
+                const nextPosition = data.patient.phone ? null
+                    : currentPosition !== null && contactPositions.includes(currentPosition) ? currentPosition
+                        : contactPositions.length === 1 ? contactPositions[0] : null;
+                recipientPositionRef.current = nextPosition;
+                setRecipientPosition(nextPosition);
                 selectedRef.current = initialized.current
                     ? selectedRef.current.filter(id => data.tests.some(test => test.ascensionid === id && test.status === "ready"))
                     : initialReadySelection(data.tests, linkedId);
@@ -93,7 +102,9 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
         return () => { cancelled = true; };
     }, [billingid, patientid, linkedId, revision]);
 
-    const eligible = Boolean(workspace?.smsAvailable && workspace.patient.phone && selected.length
+    const selectedContact = workspace?.patient.smsContacts.find(contact => contact.position === recipientPosition) || null;
+    const hasRecipient = Boolean(workspace?.patient.phone ? recipientPosition === null : selectedContact);
+    const eligible = Boolean(workspace?.smsAvailable && hasRecipient && selected.length
         && selected.every(id => workspace.tests.some(test => test.ascensionid === id && test.status === "ready")));
 
     function changeSelection(ids: number[]) {
@@ -102,6 +113,15 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
         setActionError("");
         selectedRef.current = [...new Set(ids)].filter(id => workspace?.tests.some(test => test.ascensionid === id && test.status === "ready")).sort((a, b) => a - b);
         setSelected(selectedRef.current);
+    }
+
+    function changeRecipientPosition(position: number) {
+        if (sendLock.current || workspace?.patient.phone
+            || !workspace?.patient.smsContacts.some(contact => contact.position === position)) return;
+        invalidatePreview();
+        setActionError("");
+        recipientPositionRef.current = position;
+        setRecipientPosition(position);
     }
 
     function changeNote(value: string) {
@@ -122,8 +142,11 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
 
     async function requestPreview() {
         const ids = [...selectedRef.current];
+        const selectedPosition = recipientPositionRef.current;
         const message = noteRef.current;
-        if (sendLock.current || previewLock.current || !workspace?.smsAvailable || !workspace.patient.phone
+        const hasRecipient = workspace?.patient.phone ? selectedPosition === null
+            : workspace?.patient.smsContacts.some(contact => contact.position === selectedPosition);
+        if (sendLock.current || previewLock.current || !workspace?.smsAvailable || !hasRecipient
             || !ids.length || !ids.every(id => workspace.tests.some(test => test.ascensionid === id && test.status === "ready"))
             || uncertainRef.current || loadingRef.current) return;
         invalidatePreview();
@@ -134,12 +157,14 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
         try {
             const data = responseData<ResultSmsPreview>(await customFetchMutation(
                 `sms/events/result-ready/preview?${new URLSearchParams({ billingid })}`,
-                "POST", { ascensionids: ids, message },
+                "POST", { ascensionids: ids, message, ...(selectedPosition !== null ? { recipientPosition: selectedPosition } : {}) },
             ));
             if (!alive.current || token !== generation.current) return;
             if (data.billingid !== Number(billingid) || data.patientid !== workspace?.patient.patientid
                 || !Array.isArray(data.ascensionids) || !sameSelection(data.ascensionids, ids)
                 || typeof data.phone !== "string" || !data.phone || typeof data.message !== "string"
+                || data.recipientPosition !== selectedPosition || typeof data.recipientRelationship !== "string"
+                || (data.recipientName !== null && typeof data.recipientName !== "string")
                 || typeof data.fingerprint !== "string" || !data.fingerprint
                 || !Array.isArray(data.testNames) || !data.testNames.every(name => typeof name === "string")
                 || !Number.isInteger(data.segments) || data.segments < 1
@@ -169,7 +194,11 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
         try {
             const response = await customFetchMutation(
                 `sms/events/result-ready/send?${new URLSearchParams({ billingid })}`,
-                "POST", { ascensionids: [...selectedRef.current], message: noteRef.current, fingerprint: preview.fingerprint },
+                "POST", {
+                    ascensionids: [...selectedRef.current], message: noteRef.current,
+                    ...(recipientPositionRef.current !== null ? { recipientPosition: recipientPositionRef.current } : {}),
+                    fingerprint: preview.fingerprint,
+                },
             );
             if (!alive.current || token !== generation.current) return;
             if (response?.success === false) {
@@ -220,8 +249,8 @@ export function useResultSmsWorkspace(billingid: string, patientid: string, link
     }
 
     return {
-        workspace, loading, loadError, selected, note, preview, previewing, sending, confirmed,
+        workspace, loading, loadError, selected, recipientPosition, selectedContact, note, preview, previewing, sending, confirmed,
         actionError, confirmation, uncertain, historyRevision, eligible,
-        changeSelection, changeNote, refreshWorkspace, requestPreview, send, confirm, acknowledgeHistoryReview,
+        changeSelection, changeRecipientPosition, changeNote, refreshWorkspace, requestPreview, send, confirm, acknowledgeHistoryReview,
     };
 }
