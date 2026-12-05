@@ -1,23 +1,26 @@
 import React, { useState } from 'react';
 import { Modal, Button, Row, Col, Card, Spinner } from 'react-bootstrap';
-import { customFetch } from '../Auth/customFetch';
+import { customFetch, customFetchMutation } from '../Auth/customFetch';
 import { toast } from 'react-toastify';
-import { useApplication } from '../Auth/useApplicationContext';
 import { useRouter } from 'next/navigation';
+import PatientSmsRecipientPicker from '../communications/sms/PatientSmsRecipientPicker';
+import { usePatientSmsRecipientOptions } from '../communications/sms/usePatientSmsRecipientOptions';
 
 interface ReceiptModalProps {
     open: boolean;
     close: () => void;
     patientid: number;
     billingid: number;
+    navigateAfterSms?: boolean;
 }
 
-export default function ReceiptOptionsModal({ open, close, billingid, patientid }: ReceiptModalProps) {
+export default function ReceiptOptionsModal({ open, close, billingid, patientid, navigateAfterSms = true }: ReceiptModalProps) {
     const [isEmailLoading, setIsEmailLoading] = useState(false); 
     const [isEmailSent, setIsEmailSent] = useState(false);
-    const employeeid = useApplication()?.user?.employeeid;
-    const branchid = useApplication()?.branchid;
     const router = useRouter();
+    const {
+        primaryPhone, contacts, selectedPosition, setSelectedPosition, loading: contactsLoading, error: contactsError,
+    } = usePatientSmsRecipientOptions(billingid > 0 ? { billingId: billingid } : null);
     const cardStyle = {
         width: '75px',
         height: '50px',
@@ -60,28 +63,32 @@ export default function ReceiptOptionsModal({ open, close, billingid, patientid 
         }
     };
 
-    const [isSMSLoading, setIsSMSLoading] = useState(false);
-    const handleSMSClick = async () => {
+    const [smsAction, setSmsAction] = useState<'payment' | 'billing' | null>(null);
+    const [smsQueued, setSmsQueued] = useState(false);
+    const handleSMSClick = async (action: 'payment' | 'billing') => {
         if (!billingid) return;
-        setIsSMSLoading(true);
+        if (!primaryPhone && selectedPosition === null) return;
+        setSmsAction(action);
         try {
-          if (!employeeid || !billingid) return 
-             const response = await customFetch(`sms/events/trigger/payment-made?billingid=${billingid}&&employeeid=${employeeid}`);
-            const { status } = response;
-            if (status &&( status === true || status === 'success')) {
-                toast.success('Receipt sent via SMS successfully');
+            const query = `billingid=${billingid}${selectedPosition !== null ? `&recipientPosition=${selectedPosition}` : ''}`;
+            const response = action === 'payment'
+                ? await customFetch(`sms/events/trigger/payment-made?${query}`)
+                : await customFetchMutation(`sms/events/trigger/billing?${query}`, 'POST', {
+                    ...(selectedPosition !== null ? { recipientPosition: selectedPosition } : {}),
+                });
+            if (!response?.success) throw new Error(response?.error || 'SMS was not queued');
+            if (response?.success) {
+                setSmsQueued(true);
+                toast.success(action === 'payment' ? 'Payment confirmation SMS queued' : 'Billing SMS queued');
                 setTimeout(() => {
                     close();
-                    // Navigate back to multi billing page
-                    router.push(`/billing/patientid/${patientid}/multi/1`);
+                    if (navigateAfterSms) router.push(`/billing/patientid/${patientid}/multi/1`);
                 }, 2000);
-            } else {
-                toast.error('Receipt via SMS failed');
             }
         } catch (error) {
-            toast.error('An error occurred while sending the SMS');
+            toast.error(error instanceof Error ? error.message : 'SMS could not be queued');
         } finally {
-            setIsSMSLoading(false);
+            setSmsAction(null);
         }
     };
 
@@ -145,37 +152,11 @@ export default function ReceiptOptionsModal({ open, close, billingid, patientid 
                             </Card>
                         </Col> */}
                         <Col md={3}>
-                            <Card
-                                className="h-100 text-center pls-color"
-                                style={cardStyle}
-                                onClick={isSMSLoading ? undefined : handleSMSClick}
-                                onMouseEnter={(e) => {
-                                    e.currentTarget.style.transform = 'scale(1.05)';
-                                    e.currentTarget.style.boxShadow = '0 4px 8px rgba(0, 0, 0, 0.1)';
-                                }}
-                                onMouseLeave={(e) => {
-                                    e.currentTarget.style.transform = 'scale(1)';
-                                    e.currentTarget.style.boxShadow = 'none';
-                                }}
-                            >
+                            <Card className="h-100 text-center pls-color" style={cardStyle}>
                                 <Card.Body className="d-flex flex-column align-items-center justify-content-center p-1">
-                                    {isSMSLoading ? (
-                                        <Spinner animation="border" size="sm" />
-                                    ) : (
-                                        <svg
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                        >
-                                            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-                                        </svg>
-                                    )}
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+                                    </svg>
                                     <div className="mb-0" style={{ fontSize: '0.7rem' }}>SMS</div>
                                 </Card.Body>
                             </Card>
@@ -253,6 +234,22 @@ export default function ReceiptOptionsModal({ open, close, billingid, patientid 
                             </Card>
                         </Col>
                     </Row>
+                    <PatientSmsRecipientPicker
+                        primaryPhone={primaryPhone}
+                        contacts={contacts}
+                        selectedPosition={selectedPosition}
+                        onChange={setSelectedPosition}
+                        loading={contactsLoading}
+                        error={contactsError}
+                    />
+                    <div className="d-flex flex-wrap gap-2">
+                        <Button variant="primary" disabled={smsQueued || contactsLoading || !!contactsError || (!primaryPhone && selectedPosition === null) || smsAction !== null} onClick={() => void handleSMSClick('payment')}>
+                            {smsAction === 'payment' ? <><Spinner animation="border" size="sm" className="me-2" />Queueing…</> : 'Send payment confirmation SMS'}
+                        </Button>
+                        {!primaryPhone && <Button variant="outline-primary" disabled={smsQueued || contactsLoading || !!contactsError || selectedPosition === null || smsAction !== null} onClick={() => void handleSMSClick('billing')}>
+                            {smsAction === 'billing' ? <><Spinner animation="border" size="sm" className="me-2" />Queueing…</> : 'Send billing SMS'}
+                        </Button>}
+                    </div>
                 </Modal.Body>
                 <Modal.Footer>
                     <Button variant="secondary" className="btn-sm" onClick={close}>

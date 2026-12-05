@@ -5,6 +5,7 @@ import { RiArrowLeftLine, RiArrowRightLine, RiCheckLine, RiSearchLine, RiDeleteB
 import { MultiBillingContext } from '../Multi/MultiBillingContext';
 import ModernPayment from './ModernPayment';
 import ModernReceipt from './ModernReceipt';
+import ReceiptOptionsModal from '../ReceiptOptionsModal';
 import { customFetch, customPost, currencyFormatter } from '../../Auth/customFetch';
 import { useApplication } from '../../Auth/useApplicationContext';
 import { roleAllowed } from '../../Auth/roles';
@@ -81,6 +82,7 @@ export default function ModernBillingWorkspace({ controls, source, history, load
     const [referringHistoryOpen, setReferringHistoryOpen] = useState(false);
     const [suspendOpen, setSuspendOpen] = useState(false);
     const [confirmClear,setConfirmClear]=useState(false);
+    const [receiptOptionsOpen,setReceiptOptionsOpen]=useState(false);
     const [suspendNote, setSuspendNote] = useState(data.suspendNote || '');
     const searchRef = useRef<HTMLInputElement>(null);
     const reviewButton = useRef<HTMLButtonElement>(null);
@@ -180,9 +182,10 @@ export default function ModernBillingWorkspace({ controls, source, history, load
     const countLabel = draft.items.length + ' item' + (draft.items.length === 1 ? '' : 's');
 
     if (saved) return <div className={styles.workspace}>
-        <header className={styles.savedHeader}><span className={styles.completeIcon}><RiCheckLine size={24}/></span><div><h1>Bill #{saved} is saved</h1><p>Receipt and printing are available below.</p></div><button type="button" className={styles.secondary} onClick={()=>router.push('/crm/customers')}>Return to patients</button></header>
+        <header className={styles.savedHeader}><span className={styles.completeIcon}><RiCheckLine size={24}/></span><div><h1>Bill #{saved} is saved</h1><p>Receipt and printing are available below.</p></div><div className="d-flex flex-wrap gap-2"><button type="button" className={styles.secondary} onClick={()=>setReceiptOptionsOpen(true)}>SMS notifications</button><button type="button" className={styles.secondary} onClick={()=>router.push('/crm/customers')}>Return to patients</button></div></header>
         <div id="modern-workflow-prompts" hidden={!promptActive} className={styles.promptHost}/>
         {!promptActive&&<div className={styles.savedContent}><ModernReceipt billingId={Number(saved)}/></div>}
+        {receiptOptionsOpen&&<ReceiptOptionsModal open={receiptOptionsOpen} close={()=>setReceiptOptionsOpen(false)} patientid={Number(data.patientid)} billingid={Number(saved)} navigateAfterSms={false}/>}
     </div>;
 
     return <div className={styles.workspace}>

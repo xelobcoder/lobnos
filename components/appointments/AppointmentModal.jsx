@@ -80,7 +80,8 @@ export default function AppointmentModal(props) {
                          setSelectedListAppointment({ ...editFields });
                     }
                     if (Array.isArray(selectedAppointments)) {
-                         const idx = selectedAppointments.findIndex(a => a.id === editFields.id);
+                         const appointmentId = editFields.refid ?? editFields.id;
+                         const idx = selectedAppointments.findIndex(a => (a.refid ?? a.id) === appointmentId);
                          if (idx !== -1) {
                               selectedAppointments[idx] = { ...editFields };
                          }
@@ -127,7 +128,7 @@ export default function AppointmentModal(props) {
                                    ) : (
                                         <ul className="list-unstyled">
                                              {Array.isArray(selectedAppointments) && selectedAppointments.map(appointment => (
-                                                  <li key={appointment.id} className={`mb-2 p-2 rounded ${getStatusBackgroundClass(appointment.status)}`}>
+                                                  <li key={appointment.refid} className={`mb-2 p-2 rounded ${getStatusBackgroundClass(appointment.status)}`}>
                                                        <div className="d-flex justify-content-between align-items-center">
                                                             <div>
                                                                  <h6 className="mb-1">{appointment.title}</h6>

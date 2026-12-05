@@ -10,6 +10,8 @@ import { RiBarcodeLine, RiCheckboxCircleLine, RiCloseLine, RiSearchLine } from '
 import { toast } from 'react-toastify';
 import { customFetch, customFetchMutation } from '../../Auth/customFetch';
 import SpecimenRecollectionPanel from '../../phelobotomy/SpecimenRecollectionPanel';
+import PatientSmsRecipientPicker from '../../communications/sms/PatientSmsRecipientPicker';
+import { usePatientSmsRecipientOptions } from '../../communications/sms/usePatientSmsRecipientOptions';
 
 type Sample = { id: number; sample_uid: string; status: string; storage_state?: string; version: number; sample_type_name?: string; container_type_name?: string; tests: Array<{ ascensionId: number; testName: string }> };
 type CandidateGroup = { requirementKey: string; sampleType: string; containerType: string; ascensions: Array<{ ascensionId: number; testName: string }> };
@@ -41,6 +43,7 @@ export default function SampleAssessmentModal({ show, hide, billingid, removeCli
      const [message, setMessage] = useState('Please return to the laboratory for recollection of your sample.');
      const currentBillingId = multiMode ? selectedItems[currentIndex] : billingid;
      const patient = multiMode ? data.find((item) => item.billingid === currentBillingId) : null;
+     const smsRecipients = usePatientSmsRecipientOptions(currentBillingId ? { billingId: Number(currentBillingId) } : null);
 
      const load = useCallback(async () => {
           if (!currentBillingId) return;
@@ -149,11 +152,20 @@ export default function SampleAssessmentModal({ show, hide, billingid, removeCli
      const reject = async () => {
           if (!rejecting || reason.trim().length < 3) return toast.error('Enter a rejection reason.');
           if (channels.length && !message.trim()) return toast.error('Enter the patient message.');
+          if (channels.includes('sms') && (smsRecipients.loading || smsRecipients.error || (!smsRecipients.primaryPhone && smsRecipients.selectedPosition === null))) {
+               return toast.error(smsRecipients.error || 'Select a saved contact before sending SMS.');
+          }
           setBusyId(rejecting.id);
           try {
                const response = await customFetchMutation(`physical-samples/${rejecting.id}/status`, 'PATCH', {
                     status: 'rejected', reason: reason.trim(), expectedVersion: rejecting.version, idempotencyKey: crypto.randomUUID(),
-                    communication: { channels, message: message.trim() },
+                    communication: {
+                         channels,
+                         message: message.trim(),
+                         ...(channels.includes('sms') && !smsRecipients.primaryPhone && smsRecipients.selectedPosition !== null
+                              ? { recipientPosition: smsRecipients.selectedPosition }
+                              : {}),
+                    },
                });
                if (!response?.success) throw new Error(response?.message || 'Unable to reject sample.');
                toast.success(`${rejecting.sample_uid} rejected for every linked test. Patient communication: ${channels.length ? 'queued' : 'not requested'}.`);
@@ -194,6 +206,6 @@ export default function SampleAssessmentModal({ show, hide, billingid, removeCli
                <Modal.Footer><button className="btn btn-outline-secondary d-flex align-items-center gap-2" onClick={hide}><RiCloseLine size={18} /> Close</button><button className="btn btn-primary" disabled={loading || samples.length > 0 || Boolean(loadError) || (!sampleValidationBypassed && (waitingForReception.length > 0 || unregisteredGroups.length > 0))} onClick={finish}>{multiMode && currentIndex < selectedItems.length - 1 ? 'Next patient' : 'Finish validation'}</button></Modal.Footer>
           </Modal>
 
-          {rejecting && <Modal show animation={false} backdrop="static" onHide={() => setRejecting(null)} dialogClassName="mt-3"><Modal.Header closeButton><Modal.Title className="h5">Reject {rejecting.sample_uid}</Modal.Title></Modal.Header><Modal.Body><div className="alert alert-warning">This rejects the physical container and every linked test: {rejecting.tests.map((test) => test.testName).join(', ')}.</div><label className="form-label fw-semibold" htmlFor="sample-reason">Rejection reason</label><textarea id="sample-reason" className="form-control mb-3" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} /><fieldset><legend className="h6">Inform patient</legend><div className="d-flex gap-4 mb-3"><label className="form-check"><input className="form-check-input" type="checkbox" checked={channels.includes('sms')} onChange={() => toggleChannel('sms')} /><span className="form-check-label">SMS</span></label><label className="form-check"><input className="form-check-input" type="checkbox" checked={channels.includes('email')} onChange={() => toggleChannel('email')} /><span className="form-check-label">Email</span></label><label className="form-check"><input className="form-check-input" type="checkbox" checked={!channels.length} onChange={() => setChannels([])} /><span className="form-check-label">Do not notify</span></label></div></fieldset>{channels.length > 0 && <><label className="form-label fw-semibold" htmlFor="patient-message">Patient message</label><textarea id="patient-message" className="form-control" rows={4} value={message} onChange={(event) => setMessage(event.target.value)} /></>}</Modal.Body><Modal.Footer><button className="btn btn-outline-secondary" onClick={() => setRejecting(null)}>Cancel</button><button className="btn btn-danger" disabled={busyId === rejecting.id || reason.trim().length < 3} onClick={reject}>{busyId === rejecting.id ? 'Rejecting...' : 'Reject and save'}</button></Modal.Footer></Modal>}
+          {rejecting && <Modal show animation={false} backdrop="static" onHide={() => setRejecting(null)} dialogClassName="mt-3"><Modal.Header closeButton><Modal.Title className="h5">Reject {rejecting.sample_uid}</Modal.Title></Modal.Header><Modal.Body><div className="alert alert-warning">This rejects the physical container and every linked test: {rejecting.tests.map((test) => test.testName).join(', ')}.</div><label className="form-label fw-semibold" htmlFor="sample-reason">Rejection reason</label><textarea id="sample-reason" className="form-control mb-3" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} /><fieldset><legend className="h6">Inform patient</legend><div className="d-flex gap-4 mb-3"><label className="form-check"><input className="form-check-input" type="checkbox" checked={channels.includes('sms')} onChange={() => toggleChannel('sms')} /><span className="form-check-label">SMS</span></label><label className="form-check"><input className="form-check-input" type="checkbox" checked={channels.includes('email')} onChange={() => toggleChannel('email')} /><span className="form-check-label">Email</span></label><label className="form-check"><input className="form-check-input" type="checkbox" checked={!channels.length} onChange={() => setChannels([])} /><span className="form-check-label">Do not notify</span></label></div></fieldset>{channels.includes('sms') && <PatientSmsRecipientPicker primaryPhone={smsRecipients.primaryPhone} contacts={smsRecipients.contacts} selectedPosition={smsRecipients.selectedPosition} onChange={smsRecipients.setSelectedPosition} loading={smsRecipients.loading} error={smsRecipients.error} />}{channels.length > 0 && <><label className="form-label fw-semibold" htmlFor="patient-message">Patient message</label><textarea id="patient-message" className="form-control" rows={4} value={message} onChange={(event) => setMessage(event.target.value)} /></>}</Modal.Body><Modal.Footer><button className="btn btn-outline-secondary" onClick={() => setRejecting(null)}>Cancel</button><button className="btn btn-danger" disabled={busyId === rejecting.id || reason.trim().length < 3 || (channels.includes('sms') && (smsRecipients.loading || !!smsRecipients.error || (!smsRecipients.primaryPhone && smsRecipients.selectedPosition === null)))} onClick={reject}>{busyId === rejecting.id ? 'Rejecting...' : 'Reject and save'}</button></Modal.Footer></Modal>}
      </>;
 }

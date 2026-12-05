@@ -4,6 +4,8 @@ import { customFetch, customFetchMutation } from '../../../../components/Auth/cu
 import { RiCakeLine, RiPhoneLine, RiWhatsappLine, RiMailLine } from '@remixicon/react';
 import { useApplication } from '../../../../components/Auth/useApplicationContext';
 import { smsCapabilities } from '../../../../lib/sms';
+import PatientSmsRecipientPicker from '../../../../components/communications/sms/PatientSmsRecipientPicker';
+import { usePatientSmsRecipientOptions } from '../../../../components/communications/sms/usePatientSmsRecipientOptions';
 import styles from './BirthdayWishes.module.css';
 
 type BirthdaySectionKey = 'today' | 'upcoming' | 'week' | 'month';
@@ -11,7 +13,7 @@ type BirthdaySectionKey = 'today' | 'upcoming' | 'week' | 'month';
 interface BirthdayPerson {
     patientid: number;
     fullname: string;
-    mobile_number: string;
+    mobile_number: string | null;
     whatAppcontact?: string | null;
     email?: string | null;
     birthday_date: string;
@@ -69,6 +71,37 @@ const normalizeSectionData = (payload: any): BirthdaySectionData => {
     };
 };
 
+function BirthdaySmsAction({
+    person,
+    disabled,
+    onSend,
+    feedback,
+}: {
+    person: BirthdayPerson;
+    disabled: boolean;
+    onSend: (position: number | null) => void;
+    feedback?: { message: string; error: boolean } | null;
+}) {
+    const recipients = usePatientSmsRecipientOptions({ patientId: person.patientid });
+    const unavailable = recipients.loading || !!recipients.error || (!recipients.primaryPhone && recipients.selectedPosition === null);
+    return (
+        <div className={styles.smsAction}>
+            <PatientSmsRecipientPicker
+                primaryPhone={recipients.primaryPhone}
+                contacts={recipients.contacts}
+                selectedPosition={recipients.selectedPosition}
+                onChange={recipients.setSelectedPosition}
+                loading={recipients.loading}
+                error={recipients.error}
+            />
+            <button type="button" disabled={disabled || unavailable} onClick={() => onSend(recipients.selectedPosition)}>
+                {disabled ? 'Queueing...' : 'Send birthday SMS'}
+            </button>
+            {feedback ? <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p> : null}
+        </div>
+    );
+}
+
 export default function BirthdayWishes() {
     const canSendBirthdaySms = smsCapabilities(useApplication().user?.role).setup;
     const [activeTab, setActiveTab] = useState<BirthdaySectionKey>('today');
@@ -116,12 +149,14 @@ export default function BirthdayWishes() {
 
     const activeSection = sections[activeTab];
 
-    const sendBirthdaySms = async (person: BirthdayPerson) => {
-        if (!window.confirm(`Send the configured birthday SMS to ${person.fullname} at ${person.mobile_number}?`)) return;
+    const sendBirthdaySms = async (person: BirthdayPerson, recipientPosition: number | null) => {
+        if (!window.confirm(`Send the configured birthday SMS to ${person.fullname}?`)) return;
         setSendingPatientId(person.patientid);
         setActionFeedback(null);
         try {
-            const response = await customFetchMutation(`sms/events/birthday/${person.patientid}/send`, 'POST', {});
+            const response = await customFetchMutation(`sms/events/birthday/${person.patientid}/send`, 'POST', {
+                ...(recipientPosition !== null ? { recipientPosition } : {}),
+            });
             if (!response?.success) throw new Error(response?.error || 'Birthday SMS was not queued.');
             setActionFeedback({ patientId: person.patientid, message: 'Birthday SMS queued.', error: false });
         } catch (err) {
@@ -175,19 +210,13 @@ export default function BirthdayWishes() {
                     </p>
                 ) : null}
             </div>
-            {sectionKey === 'today' && person.mobile_number && canSendBirthdaySms ? (
-                <div className={styles.smsAction}>
-                    <button
-                        type="button"
-                        disabled={sendingPatientId !== null}
-                        onClick={() => void sendBirthdaySms(person)}
-                    >
-                        {sendingPatientId === person.patientid ? 'Queueing...' : 'Send birthday SMS'}
-                    </button>
-                    {actionFeedback?.patientId === person.patientid ? (
-                        <p role={actionFeedback.error ? 'alert' : 'status'}>{actionFeedback.message}</p>
-                    ) : null}
-                </div>
+            {sectionKey === 'today' && canSendBirthdaySms ? (
+                <BirthdaySmsAction
+                    person={person}
+                    disabled={sendingPatientId !== null}
+                    onSend={(position) => void sendBirthdaySms(person, position)}
+                    feedback={actionFeedback?.patientId === person.patientid ? actionFeedback : null}
+                />
             ) : null}
         </div>
     );

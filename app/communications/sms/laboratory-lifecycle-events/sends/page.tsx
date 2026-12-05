@@ -3,16 +3,11 @@
 import { useSearchParams } from "next/navigation";
 import { Button, Spinner } from "react-bootstrap";
 import { useApplication } from "../../../../../components/Auth/useApplicationContext";
+import PatientSmsRecipientPicker from "../../../../../components/communications/sms/PatientSmsRecipientPicker";
 import { readinessLabels, smsStatusTone } from "../../../../../lib/resultSmsWorkspace";
 import SentMessagesTable from "./SentMessagesTable";
 import { useResultSmsWorkspace } from "./useResultSmsWorkspace";
 import styles from "./ResultSms.module.css";
-
-function contactSlot(position: number) {
-    if (position === 0) return "Primary contact";
-    if (position === 1) return "Backup contact";
-    return "Additional contact";
-}
 
 function contactRelationship(value: string) {
     return value.replace(/[_-]+/g, " ").replace(/\b\w/g, character => character.toUpperCase());
@@ -64,26 +59,13 @@ export function ResultSmsWorkspaceView({ billingid, patientid, linkedId, imaging
                         {sms.workspace.smsUnavailableReason && <p className="alert alert-warning" role="alert">
                             {sms.workspace.smsUnavailableReason}
                         </p>}
-                        {!sms.workspace.patient.phone && sms.workspace.patient.smsContacts.length > 0 && <>
-                            <p className="alert alert-warning" role="alert">
-                                There is no valid primary phone contact for this patient. Select a saved associated contact below only if they are authorized to receive this result-ready notification.
-                            </p>
-                            <fieldset disabled={sms.sending || sms.loading} className={styles.fieldset}>
-                                <legend>Choose the SMS recipient</legend>
-                                {sms.workspace.patient.smsContacts.map(contact => {
-                                    const relationship = contactRelationship(contact.relationship);
-                                    return <label key={contact.position} className={styles.testRow}>
-                                        <input type="radio" name="result-sms-recipient" value={contact.position}
-                                            checked={sms.recipientPosition === contact.position}
-                                            onChange={() => sms.changeRecipientPosition(contact.position)} />
-                                        <span>
-                                            <strong>{contact.contactName || relationship}</strong>
-                                            <small>{contactSlot(contact.position)} · {relationship} · {contact.phone}</small>
-                                        </span>
-                                    </label>;
-                                })}
-                            </fieldset>
-                        </>}
+                        {(sms.workspace.patient.phone || sms.workspace.patient.smsContacts.length > 0) && <PatientSmsRecipientPicker
+                            primaryPhone={sms.workspace.patient.phone}
+                            contacts={sms.workspace.patient.smsContacts}
+                            selectedPosition={sms.recipientPosition}
+                            onChange={sms.changeRecipientPosition}
+                            disabled={sms.sending || sms.loading}
+                        />}
                         {linkedId && <p className={styles.context}>
                             {linked ? <>Opened for: <strong>{linked.name}</strong> · {readinessLabels[linked.status] || linked.status}.
                                 {linked.status !== "ready" && " This test was not selected. Choose other ready tests explicitly if appropriate."}</>
