@@ -10,6 +10,7 @@ import { useApplication } from '../../Auth/useApplicationContext';
 import { roleAllowed } from '../../Auth/roles';
 import { saveSuspendedBilling } from '../../../lib/Multi/suspendedBilling';
 import type { MultiBillingData } from '../../../lib/Multi/MultiTypes';
+import { Modal } from 'react-bootstrap';
 import { catalogueKey, payerSetupIssue, draftFromBilling, filterCatalogue, itemId, itemKey, itemName, mergePreview, previewRequest, reviewKey, selectionIssue, type ModernDraft, type SelectedItem, type SelectionKind } from './modernBilling';
 import styles from './ModernWorkflow.module.css';
 
@@ -77,6 +78,7 @@ export default function ModernBillingWorkspace({ controls, source, history, load
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const [referringHistoryOpen, setReferringHistoryOpen] = useState(false);
     const [suspendOpen, setSuspendOpen] = useState(false);
     const [confirmClear,setConfirmClear]=useState(false);
     const [suspendNote, setSuspendNote] = useState(data.suspendNote || '');
@@ -229,10 +231,18 @@ export default function ModernBillingWorkspace({ controls, source, history, load
         </section><aside className={styles.paymentCard} aria-label="Bill totals"><p className={styles.stepLabel}>TOTAL TO PAY</p><strong className={styles.payable}>{reviewed ? currencyFormatter.format(Number(data.amountPayable || 0)) : 'Review required'}</strong><span className={styles.verified}>{reviewed ? 'Current charges confirmed by the billing system' : 'Charges have changed'}</span>
             {reviewed && <dl className={styles.breakdown}><div><dt>Subtotal</dt><dd>{currencyFormatter.format(Number(data.subtotal ?? 0))}</dd></div><div><dt>Discount</dt><dd>{currencyFormatter.format(Number(data.totaldiscount || 0))}</dd></div><div><dt>Surcharge</dt><dd>{currencyFormatter.format(Number((data as any).totalsurcharge || 0))}</dd></div><div><dt>Tax</dt><dd>{currencyFormatter.format(Number(data.totalAmountIncurredDueTax || 0))}</dd></div></dl>}
             <label className={styles.noteLabel} htmlFor="modern-billing-note">Billing note <span>Optional</span><textarea id="modern-billing-note" rows={2} value={data.additionalInfo || ''} onChange={event => setBillingData(prev => ({ ...prev, additionalInfo: event.target.value }))}/></label>
-            <label className={styles.noteLabel} htmlFor="modern-referring-history">Referring doctor&apos;s clinical history <span>Optional</span><textarea id="modern-referring-history" rows={3} maxLength={5000} disabled={Boolean(saved)} value={data.referringHistory || ''} onChange={event => setBillingData(prev => ({ ...prev, referringHistory: event.target.value }))}/></label>
-            <p className={styles.paymentHelp}>Copy the history from the referral. It will be available to the sonographer for tests in this submission, separately from their own notes.</p>
+            <button type="button" className={styles.secondary} onClick={() => setReferringHistoryOpen(true)}>{data.referringHistory ? 'Edit' : 'Add'} referring doctor&apos;s clinical history <span>Optional</span></button>
             <button type="button" ref={reviewButton} className={styles.primary} disabled={busy || !reviewed} onClick={() => data.ispricingcheckout ? setSuspendOpen(true) : beginPayment()}>{data.ispricingcheckout ? 'Save quotation' : 'Continue to payment'}<RiArrowRightLine size={17}/></button><p className={styles.paymentHelp}>Payment methods, partial payments and approvals follow your facility’s billing rules.</p>
         </aside></div>}
+        <Modal show={referringHistoryOpen} onHide={() => setReferringHistoryOpen(false)} centered size="lg" scrollable aria-labelledby="modern-referring-history-title">
+            <Modal.Header closeButton><Modal.Title id="modern-referring-history-title">Referring doctor&apos;s clinical history</Modal.Title></Modal.Header>
+            <Modal.Body>
+                <label className="form-label fw-semibold" htmlFor="modern-referring-history">Clinical history <span className="text-muted fw-normal">(optional)</span></label>
+                <textarea id="modern-referring-history" className="form-control" rows={8} maxLength={5000} disabled={Boolean(saved)} value={data.referringHistory || ''} onChange={event => setBillingData(prev => ({ ...prev, referringHistory: event.target.value }))}/>
+                <p className="form-text mb-0">Copy the history from the referral. It will be available to the sonographer for tests in this submission, separately from their own notes.</p>
+            </Modal.Body>
+            <Modal.Footer><button type="button" className="btn btn-outline-secondary" onClick={() => setReferringHistoryOpen(false)}>Close</button></Modal.Footer>
+        </Modal>
         {step === 4 && <section className={styles.paymentStep} id="modern-payment-step" aria-label="Payment step">
             <div className={styles.sectionHeading}><span className={styles.stepLabel}>04 / PAYMENT</span><h2>Complete payment</h2><p>{payer} · {countLabel} · {currencyFormatter.format(Number(data.amountPayable || 0))}</p></div>
             {draft.items.some(item => item.kind === 'test' && (Number(item.row.isoutsourced) === 1 || item.row.outsourceid)) && <section className={styles.receivingLaboratories} aria-label="Outsourced tests">

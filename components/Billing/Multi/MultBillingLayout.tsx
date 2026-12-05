@@ -63,6 +63,7 @@ export default function MultiBillingLayout({ billingContextProps, layout='classi
 
 function MultiBillingLayoutContent({modern=false,layoutGuardRef}:{modern?:boolean;layoutGuardRef?:React.MutableRefObject<(() => Promise<boolean>) | null>}) {
     const [modernEntryDraft,setModernEntryDraft]=useState<ModernDraft|null>(null);
+    const [referringHistoryOpen, setReferringHistoryOpen] = useState(false);
     const [modernCatalogueKey, setModernCatalogueKey] = useState<string | null>(null);
     const internalLayoutGuard=useRef<(() => Promise<boolean>) | null>(null);
     const { billingContextProps } = useBillingContextProps();
@@ -1004,11 +1005,21 @@ function MultiBillingLayoutContent({modern=false,layoutGuardRef}:{modern?:boolea
 
                 <PreviousRecordsHeader />
 
-                <div className="p-3 border-bottom">
-                    <label className="form-label fw-semibold" htmlFor="classic-referring-history">Referring doctor&apos;s clinical history <span className="text-muted fw-normal">(optional)</span></label>
-                    <textarea id="classic-referring-history" className="form-control" rows={3} maxLength={5000} disabled={Boolean(generatedBillingid)} value={billingdata.referringHistory || ''} onChange={event => setBillingData(prev => ({ ...prev, referringHistory: event.target.value }))} />
-                    <div className="form-text">Copy the history from the referral. It will be available to the sonographer for tests in this submission, separately from their own notes.</div>
+                <div className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setReferringHistoryOpen(true)}>
+                        {billingdata.referringHistory ? 'Edit' : 'Add'} referring doctor&apos;s clinical history
+                    </button>
+                    <span className="small text-muted">{billingdata.referringHistory ? 'Added' : 'Optional'}</span>
                 </div>
+                <Modal show={referringHistoryOpen} onHide={() => setReferringHistoryOpen(false)} centered size="lg" scrollable>
+                    <Modal.Header closeButton><Modal.Title>Referring doctor&apos;s clinical history</Modal.Title></Modal.Header>
+                    <Modal.Body>
+                        <label className="form-label fw-semibold" htmlFor="classic-referring-history">Clinical history <span className="text-muted fw-normal">(optional)</span></label>
+                        <textarea id="classic-referring-history" className="form-control" rows={8} maxLength={5000} disabled={Boolean(generatedBillingid)} value={billingdata.referringHistory || ''} onChange={event => setBillingData(prev => ({ ...prev, referringHistory: event.target.value }))} />
+                        <div className="form-text">Copy the history from the referral. It will be available to the sonographer for tests in this submission, separately from their own notes.</div>
+                    </Modal.Body>
+                    <Modal.Footer><Button type="button" variant="outline-secondary" onClick={() => setReferringHistoryOpen(false)}>Close</Button></Modal.Footer>
+                </Modal>
                 <div className="card-body m-0 p-0">
                     <div className="row g-0">
                         <div className="col-12 col-md-2 p-3 border-end" style={{ minHeight: 300 }}>

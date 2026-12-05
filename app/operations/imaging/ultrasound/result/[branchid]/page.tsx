@@ -11,6 +11,7 @@ import PreviewPatientInformation from '../../../../../../components/petientsComp
 import { useApplicationSettings } from '../../../../../../components/Auth/useApplicationContext';
 import { isSuperAdminRole } from '../../../../../../components/Auth/roles';
 import Select from 'react-select';
+import { Offcanvas } from 'react-bootstrap';
 import { reactSelectCustomStyles } from '../../../../../../components/Auth/customFetch';
 import { RiFileTextLine, RiImageLine, RiHistoryLine, RiFileList2Line } from '@remixicon/react';
 import AccessHistoryTab from './AccessHistoryTab';
@@ -81,6 +82,7 @@ export default function EnterResultUltrasound() {
      const [clinicalHistory, setClinicalHistory] = useState('');
      const [referringHistory, setReferringHistory] = useState<string | null>(null);
      const [referringHistoryError, setReferringHistoryError] = useState('');
+     const [showReferringHistory, setShowReferringHistory] = useState(false);
      const [testname, setTestName] = useState('');
      const [templateOptions, setTemplateOptions] = useState<UltrasoundTemplateOption[]>([]);
      const [selectedTemplate, setSelectedTemplate] = useState<UltrasoundTemplateOption | null>(null);
@@ -332,6 +334,17 @@ export default function EnterResultUltrasound() {
                               <div className="small text-muted">Ascension: {ascensionid || 'N/A'} · Test ID: {testid || 'N/A'} · Billing ID: {billingid || 'N/A'}</div>
                          </div>
                          <div className="d-flex flex-wrap gap-2 align-items-center">
+                              {referringHistoryError ? (
+                                   <>
+                                        <span className="badge bg-warning text-dark">Referring note unavailable</span>
+                                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setShowReferringHistory(true)}>View details</button>
+                                   </>
+                              ) : referringHistory ? (
+                                   <>
+                                        <span className="badge bg-info text-dark">Referring note added</span>
+                                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setShowReferringHistory(true)}>View note</button>
+                                   </>
+                              ) : <span className="badge bg-light text-secondary border">No referring note</span>}
                               {entered && <button className="btn btn-sm btn-outline-primary" onClick={() => setShowResultValidation(true)}>Review / validate current result</button>}
                               {entered && testid && patientid && billingid && ascensionid && <ImagingResultActions
                                    key={`${billingid}:${ascensionid}`}
@@ -340,11 +353,6 @@ export default function EnterResultUltrasound() {
                          </div>
                     </div>
                     <div className="card-body">
-                         <section className="border rounded p-3 mb-4 bg-body-tertiary" aria-label="Referring doctor’s clinical history">
-                              <h2 className="fs-6 fw-semibold">Referring doctor&apos;s clinical history</h2>
-                              {referringHistoryError ? <div className="text-danger" role="alert">{referringHistoryError} Reopen the report to retry.</div> : <p className="mb-1" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{referringHistory || 'No referring history was recorded for this order.'}</p>}
-                              <small className="text-muted">Recorded from the referral during billing. Separate from the sonographer&apos;s clinical history.</small>
-                         </section>
                          <nav className="nav nav-tabs mb-4" aria-label="Ultrasound result sections">
                               {[
                                    { key: 'result', label: 'Result Entry', icon: <RiFileTextLine /> },
@@ -440,6 +448,19 @@ export default function EnterResultUltrasound() {
                          )}
                     </div>
                </div>
+               <Offcanvas show={showReferringHistory} onHide={() => setShowReferringHistory(false)} placement="end" scroll aria-labelledby="referring-history-title">
+                    <Offcanvas.Header closeButton>
+                         <Offcanvas.Title id="referring-history-title">Referring doctor&apos;s clinical history</Offcanvas.Title>
+                    </Offcanvas.Header>
+                    <Offcanvas.Body>
+                         {referringHistoryError ? (
+                              <div className="alert alert-danger" role="alert">{referringHistoryError} Reopen the report to retry.</div>
+                         ) : (
+                              <p className="mb-3" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{referringHistory || 'No referring history was recorded for this order.'}</p>
+                         )}
+                         <small className="text-muted">Recorded from the referral during billing. Separate from the sonographer&apos;s clinical history.</small>
+                    </Offcanvas.Body>
+               </Offcanvas>
                {showResultValidation && <ResultValidationModal show={showResultValidation} isBulk={false} selectedAscension={{ id: Number(testid), testid: Number(testid), ascensionid: Number(ascensionid), billingid: Number(billingid), patientid: Number(patientid), test: scan, name: testname }} onClose={() => setShowResultValidation(false)} />}
           </div>
      );

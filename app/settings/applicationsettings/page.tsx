@@ -77,6 +77,7 @@ interface ApplicationSettingsData {
 	ageVariationLimits: string | null
 	billingLayout?: 'multi-compact' | 'multi-primary-two';
      labCheckoutMode?: 'direct' | 'separate_cashier';
+	analyticsFinancialDataMode?: 'locked_only' | 'all_records';
 	workspaceLayout?: 'classic' | 'zoho' | 'claude' | 'ribbon' | 'slack' | 'portal';
 }
 
@@ -303,6 +304,7 @@ export default function ApplicationSettings() {
 						country_code: response.result.country_code || 'GH',
 						ageVariationLimits,
 						commissionRecipientPolicy: response.result.commissionRecipientPolicy === 'organization' ? 'organization' : 'clinician',
+						analyticsFinancialDataMode: response.result.analyticsFinancialDataMode === 'all_records' ? 'all_records' : 'locked_only',
 					});
 				} else {
 					setSettings({
@@ -348,6 +350,7 @@ export default function ApplicationSettings() {
 						isCommissionEarnedOnOrganizationalBilling: 1,
 						isCommissionEarnedOnNHISBilling: 0,
 						isCommissionEarnedOnPHISBilling: 0,
+						analyticsFinancialDataMode: 'locked_only',
 						makepdfprintingcompulsory: 0,
 						...defaultUiSettings
 					});
@@ -825,6 +828,29 @@ export default function ApplicationSettings() {
 					</div>
 				</div>
 				<BillingSettingsTab settings={settings} handleChange={handleChange} />
+				<section className="card border mt-3 mb-4 p-3" aria-labelledby="analytics-financial-data-heading">
+					<div className="row align-items-center g-3">
+						<div className="col-12 col-lg-7">
+							<h5 id="analytics-financial-data-heading" className="mb-1">Analytics Financial Data</h5>
+							<p className="text-muted small mb-0">
+								Choose whether analytics includes only financially locked transactions or all available transactions. This setting does not change or unlock finalized records.
+							</p>
+						</div>
+						<div className="col-12 col-lg-5">
+							<Form.Group controlId="analyticsFinancialDataMode">
+								<Form.Label>Transactions used in analytics</Form.Label>
+								<Form.Select
+									name="analyticsFinancialDataMode"
+									value={settings.analyticsFinancialDataMode || 'locked_only'}
+									onChange={handleChange}
+								>
+									<option value="locked_only">Only financially locked records</option>
+									<option value="all_records">All records (locked and unlocked)</option>
+								</Form.Select>
+							</Form.Group>
+						</div>
+					</div>
+				</section>
 				<div className="card border mt-3 mb-4 p-3">
 					<div className="row align-items-center g-3">
 						<div className="col-12 col-lg-7">
