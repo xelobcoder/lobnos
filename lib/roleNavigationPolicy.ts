@@ -103,6 +103,7 @@ export function canAccessRolePage(role: unknown, value: string, settings: Naviga
           return key === "manager" && (settings.testPanelsView === true || settings.testPanelsManagement === true || settings.testPanelsDelegation === true);
      if (within(p, "/communications/sms/contact-groups")) return key === "manager";
      if (within(p, "/communications/sms/provider")) return false;
+     if (p === "/communications/sms/laboratory-lifecycle-events/sends" && key === "scientist") return true;
      if (
           p === "/billing/packages" &&
           ["crm", "cashier", "accountant", "manager", "scientist", "phlebotomist", "sonographer"].includes(key)
