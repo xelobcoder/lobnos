@@ -4,6 +4,7 @@ import Badge from 'react-bootstrap/Badge';
 import { customFetch, customPost } from "../../../../components/Auth/customFetch";
 import { toast } from 'react-toastify';
 import PrimeTable from '../../../../components/accessories/Datatables/PrimeTable';
+import Link from 'next/link';
 import styles from './LaboratorySMSLifecycle.module.css';
 import EditTemplateModal from './EditTemplateModal';
 
@@ -18,13 +19,29 @@ interface Event {
     createdat: string;
     content: string;
     active: number;
+    placeholders?: string[];
+}
+
+interface SmsTemplate {
+    templateid: number;
+    name: string;
+    category: Event['category'];
+    body: string;
+}
+
+interface EventTemplateAssignment {
+    id: number;
+    templateId: number;
 }
 
 
 export default function LaboratorySMSLifecycle() {
     const canConfigure = smsCapabilities(useApplication().user?.role).setup;
     const [events, setEvents] = useState<Event[]>([]);
-    const [isLoading, setIsLoading] = useState<boolean>(false);
+    const [templates, setTemplates] = useState<SmsTemplate[]>([]);
+    const [templateAssignments, setTemplateAssignments] = useState<Record<number, EventTemplateAssignment | null>>({});
+    const [savingTemplateFor, setSavingTemplateFor] = useState<number | null>(null);
+    const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const [editingEvent, setEditingEvent] = useState<(Event & { placeholders?: string[] }) | null>(null);
     const [showEditModal, setShowEditModal] = useState<boolean>(false);
@@ -42,11 +59,13 @@ export default function LaboratorySMSLifecycle() {
 
         events.forEach(event => {
             const placeholderPattern = /\{\{([^}]+)\}\}/g;
-            const matches = event.content.match(placeholderPattern) || [];
+            const matches = event.placeholders?.length
+                ? event.placeholders
+                : (event.content.match(placeholderPattern) || []).map(match => match.slice(2, -2).trim());
 
-            matches.forEach(match => {
-                if (!placeholdersByCategory[event.category].includes(match)) {
-                    placeholdersByCategory[event.category].push(match);
+            matches.forEach(placeholder => {
+                if (!placeholdersByCategory[event.category].includes(placeholder)) {
+                    placeholdersByCategory[event.category].push(placeholder);
                 }
             });
         });
@@ -60,17 +79,33 @@ export default function LaboratorySMSLifecycle() {
     }, []);
 
     const fetchTemplates = useCallback(async () => {
-        setIsLoading(true);
-        setError(null);
         try {
             const response = await customFetch(`sms/events`);
-            if (response && response.success && Array.isArray(response.data)) {
-                setEvents(response.data);
-                // Extract placeholders from the actual event content
-                extractPlaceholdersFromEvents(response.data);
-            } else {
-                setError("Failed to load SMS events");
-            }
+            if (!response?.success || !Array.isArray(response.data)) throw new Error("Failed to load SMS events");
+            const [templateRows, ...eventTemplateRows] = await Promise.all([
+                customFetch('prime/sms-templates'),
+                ...response.data.map((event: Event) => customFetch(`prime/sms-event-templates/by-event/${event.eventid}`)),
+            ]);
+            if (!Array.isArray(templateRows)) throw new Error("Failed to load SMS templates");
+            const assignments: Record<number, EventTemplateAssignment | null> = {};
+            response.data.forEach((event: Event, index: number) => {
+                const linked = eventTemplateRows[index];
+                if (!Array.isArray(linked)) throw new Error(`Failed to load templates for ${event.code}`);
+                const active = linked.filter((item: any) => item.isactive === true || Number(item.isactive) === 1);
+                if (active.length > 1) throw new Error(`${event.code} has multiple active templates. Select one template to correct the assignment.`);
+                assignments[event.eventid] = active.length
+                    ? { id: Number(active[0].id), templateId: Number(active[0].templateid) }
+                    : null;
+            });
+            setEvents(response.data);
+            setTemplates(templateRows.map((template: any) => ({
+                templateid: Number(template.templateid ?? template.id),
+                name: template.name || 'Untitled template',
+                category: template.category,
+                body: typeof template.body === 'string' ? template.body : '',
+            })).filter((template: SmsTemplate) => Number.isSafeInteger(template.templateid) && template.templateid > 0));
+            setTemplateAssignments(assignments);
+            extractPlaceholdersFromEvents(response.data);
         } catch (err) {
             console.error("Error fetching events:", err);
             setError(err instanceof Error ? err.message : "An unknown error occurred");
@@ -126,16 +161,66 @@ export default function LaboratorySMSLifecycle() {
         }
     }, []);
 
+    const assignEventTemplate = useCallback(async (event: Event, value: string) => {
+        if (!canConfigure || savingTemplateFor === event.eventid) return;
+        const current = templateAssignments[event.eventid];
+        const templateId = value ? Number(value) : null;
+        if (templateId !== null && (!Number.isSafeInteger(templateId)
+            || !templates.some(template => template.templateid === templateId && template.category === event.category))) {
+            toast.error('Choose a template for this event’s recipient category.');
+            return;
+        }
+        if (templateId === current?.templateId) return;
+        setSavingTemplateFor(event.eventid);
+        try {
+            if (templateId === null) {
+                if (current) {
+                    const response = await customPost(`prime/sms-event-templates/${current.id}`, 'PUT', { isActive: false });
+                    if (Number(response?.updated) < 1) throw new Error('Unable to clear the active template.');
+                }
+                setTemplateAssignments(previous => ({ ...previous, [event.eventid]: null }));
+                toast.success('Event is using its saved fallback message.');
+            } else if (current) {
+                const response = await customPost(`prime/sms-event-templates/${current.id}`, 'PUT', {
+                    templateId,
+                    isActive: true,
+                });
+                if (Number(response?.updated) < 1) throw new Error('Unable to assign this SMS template.');
+                setTemplateAssignments(previous => ({ ...previous, [event.eventid]: { id: current.id, templateId } }));
+                toast.success('SMS template assigned to event.');
+            } else {
+                const response = await customPost('prime/sms-event-templates', 'POST', {
+                    eventId: event.eventid,
+                    templateId,
+                    isActive: true,
+                });
+                const id = Number(response?.id);
+                if (!Number.isSafeInteger(id) || id < 1) throw new Error('Unable to assign this SMS template.');
+                setTemplateAssignments(previous => ({ ...previous, [event.eventid]: { id, templateId } }));
+                toast.success('SMS template assigned to event.');
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Unable to update the event template.');
+        } finally {
+            setSavingTemplateFor(null);
+        }
+    }, [canConfigure, savingTemplateFor, templateAssignments, templates]);
+
     const handleEditTemplate = (eventId: number) => {
         const event = events.find(e => e.eventid === eventId);
         if (!event) return;
-        setEditingEvent(event);
+        setEditingEvent({
+            ...event,
+            placeholders: event.placeholders?.length
+                ? event.placeholders
+                : (event.content.match(/\{\{[^}]+\}\}/g) || []).map(match => match.slice(2, -2).trim()),
+        });
         setSelectedPlaceholder('');
         setShowEditModal(true);
 
         // Extract placeholders already in the content
         const placeholderPattern = /\{\{[^}]+\}\}/g;
-        const currentPlaceholders = event.content.match(placeholderPattern) || [];
+        const currentPlaceholders = (event.content.match(placeholderPattern) || []).map(match => match.slice(2, -2).trim());
         const uniquePlaceholders = Array.from(new Set(currentPlaceholders));
         setUsedPlaceholders(uniquePlaceholders);
     };
@@ -210,8 +295,14 @@ export default function LaboratorySMSLifecycle() {
     };
 
     useEffect(() => {
-        fetchTemplates();
+        void Promise.resolve().then(fetchTemplates);
     }, [fetchTemplates]);
+
+    const retryFetchTemplates = () => {
+        setIsLoading(true);
+        setError(null);
+        void fetchTemplates();
+    };
 
     const formatDate = (dateStr: string) => {
         return new Date(dateStr).toLocaleDateString('en-US', {
@@ -238,53 +329,76 @@ export default function LaboratorySMSLifecycle() {
 
     const columns = [
         {
-            Header: 'Event Code',
+            Header: 'Event',
             accessor: 'code',
-            Cell: ({ cell: { value } }: {cell: {value: string}}) => <code className="text-primary">{value}</code>
+            Cell: ({ row }: {row: {original: Event}}) => {
+                const event = row.original;
+                return (
+                    <div className="d-flex flex-column align-items-start">
+                        <code className="text-primary fw-semibold">{event.code}</code>
+                        <span>{event.description}</span>
+                        <span className={getCategoryBadgeClass(event.category)}>{event.category}</span>
+                    </div>
+                );
+            }
         },
         {
-            Header: 'Description',
-            accessor: 'description'
+            Header: 'Linked message template / Preview',
+            accessor: 'linkedTemplate',
+            Cell: ({ row }: {row: {original: Event}}) => {
+                const event = row.original;
+                const assignment = templateAssignments[event.eventid];
+                const options = templates.filter(template => template.category === event.category);
+                const linkedTemplate = assignment
+                    ? templates.find(template => template.templateid === assignment.templateId)
+                    : undefined;
+                const preview = assignment ? linkedTemplate?.body : event.content;
+                return (
+                    <div className="d-flex flex-column gap-1">
+                        <select
+                            className="form-select form-select-sm"
+                            aria-label={`Message template for ${event.code}`}
+                            value={assignment ? String(assignment.templateId) : ''}
+                            disabled={!canConfigure || savingTemplateFor === event.eventid || isLoading}
+                            onChange={change => void assignEventTemplate(event, change.target.value)}
+                        >
+                            <option value="">Use saved fallback message</option>
+                            {options.map(template => (
+                                <option key={template.templateid} value={template.templateid}>{template.name}</option>
+                            ))}
+                        </select>
+                        {event.code === 'PATIENT_RESULT_READY' && (
+                            <small className="text-muted">Used by result-ready SMS previews and sends.</small>
+                        )}
+                        <div>
+                            <small className="text-muted">{assignment ? 'Linked template preview' : 'Fallback message preview'}</small>
+                            <div
+                                className="text-truncate"
+                                style={{ maxWidth: '250px' }}
+                                title={preview || 'Preview unavailable'}
+                            >
+                                {preview || (assignment ? 'Linked template preview unavailable' : 'No fallback content available')}
+                            </div>
+                        </div>
+                    </div>
+                );
+            },
+            disableSortBy: true
         },
         {
-            Header: 'Category',
-            accessor: 'category',
-            Cell: ({ cell: { value } }: {cell: {value: string}}) => (
-                <span className={getCategoryBadgeClass(value)}>
-                    {value}
-                </span>
-            )
-        },
-        {
-            Header: 'Content Preview',
-            accessor: 'content',
-            Cell: ({ cell: { value } }: {cell: {value: string}}) => (
-                <div
-                    className="text-truncate"
-                    style={{ maxWidth: '250px' }}
-                    title={value}
-                >
-                    {value}
-                </div>
-            )
-        },
-        {
-            Header: 'Created',
+            Header: 'Created / Status',
             accessor: 'createdat',
-            Cell: ({ cell: { value } }: {cell: {value: string}}) => (
-                <span className="text-muted small">
-                    {formatDate(value)}
-                </span>
-            )
-        },
-        {
-            Header: 'Status',
-            accessor: 'active',
-            Cell: ({ cell: { value } }: {cell: {value: number}}) => (
-                <span className={`badge ${value === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                    {value === 1 ? 'Active' : 'Inactive'}
-                </span>
-            )
+            Cell: ({ row }: {row: {original: Event}}) => {
+                const event = row.original;
+                return (
+                    <div className="d-flex flex-column align-items-start gap-1">
+                        <span className="text-muted small">{formatDate(event.createdat)}</span>
+                        <span className={`badge ${event.active === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                            {event.active === 1 ? 'Active' : 'Inactive'}
+                        </span>
+                    </div>
+                );
+            }
         },
         {
             Header: 'Actions',
@@ -304,7 +418,7 @@ export default function LaboratorySMSLifecycle() {
                                 className="btn btn-sm btn-outline-primary"
                                 disabled={!canConfigure} onClick={() => handleEditTemplate(event.eventid)}
                             >
-                                Edit Template
+                                Edit fallback message
                             </button>
                         )}
                     </div>
@@ -333,7 +447,7 @@ export default function LaboratorySMSLifecycle() {
                 <div className="alert alert-danger">
                     <h4 className="alert-heading">Error</h4>
                     <p>{error}</p>
-                    <button className="btn btn-outline-danger" onClick={fetchTemplates}>
+                    <button className="btn btn-outline-danger" onClick={retryFetchTemplates}>
                         Try Again
                     </button>
                 </div>
@@ -355,6 +469,13 @@ export default function LaboratorySMSLifecycle() {
                 <div className="card-header">
                     <h6 className="card-title mb-0">Laboratory SMS Lifecycle Events</h6>
                     <small className="text-muted mb-0">Manage SMS notifications for various laboratory events</small>
+                    <div className="d-flex flex-wrap gap-2 mt-2">
+                        <Link className="btn btn-sm btn-outline-primary" href="/communications/sms/templates">Create or manage SMS templates</Link>
+                        <small className="text-muted align-self-center">Choose an active template for an event below. Result-ready SMS uses the PATIENT_RESULT_READY assignment.</small>
+                    </div>
+                    <small className="text-muted d-block mt-2">
+                        Result-ready placeholders: {'{{firstname}}'}, {'{{patient_name}}'}, {'{{billingid}}'}, {'{{companyname}}'}, {'{{companyphonenumber}}'}, {'{{test_names}}'}, {'{{test_count}}'}, {'{{pending_count}}'}, {'{{pending_message}}'}, {'{{instructions}}'}.
+                    </small>
                 </div>
                 <div className="card-body">
                     <PrimeTable
@@ -380,6 +501,7 @@ export default function LaboratorySMSLifecycle() {
                 handleRemovePlaceholder={handleRemovePlaceholder}
                 handleContentChange={handleContentChange}
                 placeholders={editingEvent?.placeholders || []}
+                hasLinkedTemplate={Boolean(editingEvent && templateAssignments[editingEvent.eventid])}
             />
         </div>
     );

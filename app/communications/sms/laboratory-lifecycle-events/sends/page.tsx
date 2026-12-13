@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Button, Spinner } from "react-bootstrap";
+import Link from "next/link";
 import { useApplication } from "../../../../../components/Auth/useApplicationContext";
 import PatientSmsRecipientPicker from "../../../../../components/communications/sms/PatientSmsRecipientPicker";
 import { readinessLabels, smsStatusTone } from "../../../../../lib/resultSmsWorkspace";
@@ -39,6 +40,7 @@ export function ResultSmsWorkspaceView({ billingid, patientid, linkedId, imaging
                 <div>
                     <h1>{imaging ? "Imaging result SMS" : "Result-ready SMS"}</h1>
                     <p>Notify about selected ready tests now. Other tests can remain pending.</p>
+                    {!imaging && <Link href="/communications/sms/laboratory-lifecycle-events">Configure the result-ready message template</Link>}
                 </div>
                 <span className={styles.bill}>Bill #{billingid || "—"}</span>
             </header>
@@ -96,7 +98,7 @@ export function ResultSmsWorkspaceView({ billingid, patientid, linkedId, imaging
                             <textarea id="result-sms-note" className="form-control" rows={3} maxLength={1000} value={sms.note}
                                 onChange={event => sms.changeNote(event.target.value)} aria-describedby="result-sms-note-help" />
                             <p id="result-sms-note-help" className={styles.hint}>
-                                Appended after the mandatory ready-test names; not a full message override. Leave blank for default collection/contact instructions. {sms.note.length}/1000
+                                Inserted at {'{{instructions}}'} in the active template, or appended if that placeholder is absent. Without a note, default collection instructions are included only by the built-in message or that placeholder. {sms.note.length}/1000
                             </p>
                         </fieldset>
                         <div className={styles.scope}>

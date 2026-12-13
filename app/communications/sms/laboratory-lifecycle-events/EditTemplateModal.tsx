@@ -19,6 +19,7 @@ interface EditTemplateModalProps {
     handleRemovePlaceholder: (ph: string) => void;
     handleContentChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
     placeholders: string[]; // backend-provided for this event
+    hasLinkedTemplate: boolean;
 }
 
 export default function EditTemplateModal({
@@ -33,7 +34,8 @@ export default function EditTemplateModal({
     handlePlaceholderClick,
     handleRemovePlaceholder,
     handleContentChange,
-    placeholders
+    placeholders,
+    hasLinkedTemplate
 }: EditTemplateModalProps) {
     // Add state and filter logic at the top of the component
     const [filterText, setFilterText] = React.useState('');
@@ -45,11 +47,18 @@ export default function EditTemplateModal({
     return (
         <Modal show={showEditModal} onHide={handleCancelEdit} size="xl" backdrop="static" centered>
             <Modal.Header closeButton>
-                <Modal.Title>Edit SMS Template</Modal.Title>
+                <Modal.Title>Edit fallback SMS content</Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 {editingEvent && (
                     <div className="row">
+                        {hasLinkedTemplate && (
+                            <div className="col-12">
+                                <div className="alert alert-info">
+                                    A linked template is active for this event. This fallback content is used only after you select “Use saved fallback message”.
+                                </div>
+                            </div>
+                        )}
                         <div className="col-md-6 border-end">
                             <div className="mb-3">
                                 <label className="form-label fw-bold">Event:</label>
@@ -71,7 +80,7 @@ export default function EditTemplateModal({
                                     placeholder="Enter your SMS template content here..."
                                 />
                                 <div className="form-text">
-                                    You can use placeholders like <code>{'{{firstname}}'}</code>, <code>{'{{companyname}}'}</code>, etc.
+                                    This is the fallback message. Select a linked template in the lifecycle event list to use a reusable template instead.
                                 </div>
                             </div>
                         </div>
@@ -183,7 +192,7 @@ export default function EditTemplateModal({
                     Cancel
                 </Button>
                 <Button variant="primary" onClick={handleSaveTemplate}>
-                    Save Template
+                    Save fallback message
                 </Button>
             </Modal.Footer>
         </Modal>

@@ -75,13 +75,14 @@ const deferred = () => {
 };
 const readyTest = id => ({ ascensionid: id, testid: id * 10, name: `Test ${id}`, resultEntryEnd: "2026-11-04", status: "ready", reason: null });
 const workspace = {
-    billingid: 2, patient: { patientid: 4, name: "Patient Example", phone: "+000000000" },
+    billingid: 2, patient: { patientid: 4, name: "Patient Example", phone: "+000000000", smsContacts: [] },
     smsAvailable: true, smsUnavailableReason: null,
     tests: [readyTest(7), readyTest(8), { ...readyTest(9), status: "critical_hold", reason: "Clinical review required" }],
 };
 const ok = data => ({ success: true, data });
 const preview = (ids = [7], overrides = {}) => ({
     billingid: 2, patientid: 4, phone: workspace.patient.phone,
+    recipientPosition: null, recipientRelationship: "patient", recipientName: null,
     message: ids.map(id => `Test ${id}`).join(", ") + " ready. Contact reception.",
     ascensionids: ids, testNames: ids.map(id => `Test ${id}`), pendingCount: 1,
     fingerprint: "verified-hash", encoding: "GSM-7", segments: 1, ...overrides,
@@ -314,6 +315,7 @@ function realMutation(serverBackendRequest) {
     });
     return load("components/Auth/customFetch.js", name => {
         if (name.endsWith("/backendRequest")) return backend;
+        if (name.endsWith("/masterCatalogScope")) return { masterCatalogEndpoint: endpoint => endpoint };
         if (name === "react-toastify") return { toast: {} };
         if (name === "js-cookie" || name === "moment") return { default: {} };
         if (name.endsWith("/requestHeaders") || name.endsWith("/apiBaseUrl")) return {};
@@ -566,8 +568,10 @@ test("composer shows mixed-bill scope, blockers, saved recipient, safe spinners 
     let application = { user: { branchid: 1, tenantId: 2 } };
     const Page = load(folder + "page.tsx", name => {
         if (name === "react/jsx-runtime") return jsx;
+        if (name === "next/link") return { default: "Link" };
         if (name === "next/navigation") return { useSearchParams: () => new URLSearchParams("billingid=2&patientid=4&ascensionid=7&service=imaging") };
         if (name === "react-bootstrap") return { Button: "Button", Spinner: "Spinner" };
+        if (name.endsWith("PatientSmsRecipientPicker")) return { default: "Recipient" };
         if (name.endsWith("useApplicationContext")) return { useApplication: () => application };
         if (name.endsWith("resultSmsWorkspace")) return types;
         if (name === "./useResultSmsWorkspace") return { useResultSmsWorkspace: () => model };
@@ -602,8 +606,10 @@ test("bill-switch key resets selection/preview/history and cannot send a late pr
     let previews = 0;
     const Page = load(folder + "page.tsx", name => {
         if (name === "react/jsx-runtime") return jsx;
+        if (name === "next/link") return { default: "Link" };
         if (name === "next/navigation") return { useSearchParams: () => params };
         if (name === "react-bootstrap") return { Button: "Button", Spinner: "Spinner" };
+        if (name.endsWith("PatientSmsRecipientPicker")) return { default: "Recipient" };
         if (name.endsWith("useApplicationContext")) return { useApplication: () => ({ user: { branchid: 1, tenantId: 2 } }) };
         if (name.endsWith("resultSmsWorkspace")) return types;
         if (name === "./useResultSmsWorkspace") return {};
