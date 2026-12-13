@@ -474,7 +474,7 @@ export default function LaboratorySMSLifecycle() {
                         <small className="text-muted align-self-center">Choose an active template for an event below. Result-ready SMS uses the PATIENT_RESULT_READY assignment.</small>
                     </div>
                     <small className="text-muted d-block mt-2">
-                        Result-ready placeholders: {'{{firstname}}'}, {'{{patient_name}}'}, {'{{billingid}}'}, {'{{companyname}}'}, {'{{companyphonenumber}}'}, {'{{test_names}}'}, {'{{test_count}}'}, {'{{pending_count}}'}, {'{{pending_message}}'}, {'{{instructions}}'}.
+                        Result-ready placeholders: {'{{firstname}}'}, {'{{middlename}}'}, {'{{lastname}}'}, {'{{patient_name}}'}, {'{{patientid}}'}, {'{{fullpatientid}}'}, {'{{organization}}'} (facility name, same as {'{{companyname}}'}), {'{{billingid}}'}, {'{{companyname}}'} (facility), {'{{companyphonenumber}}'}, {'{{test_names}}'}, {'{{test_count}}'}, {'{{pending_count}}'}, {'{{pending_message}}'}, {'{{instructions}}'}.
                     </small>
                 </div>
                 <div className="card-body">
